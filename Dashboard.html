@@ -1,0 +1,1536 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inventario de Agencias</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --p50: #EAECFA; --p100: #D5D8F6; --p200: #ABB2ED; --p300: #828BE3;
+      --p400: #5865DA; --p500: #4F46E5; --p600: #4338CA; --p700: #3730A3;
+      --p800: #312E81; --p900: #1E1B4B;
+    }
+
+    /* DARK MODE AMIGABLE (Slate & Indigo) */
+    [data-theme="dark"] {
+      --bg-outer: #0F172A;      
+      --bg-sidebar: #1E293B;    
+      --bg-main: #111827;       
+      --bg-card: #1F2937;       
+      --bg-card-hover: #374151; 
+      --bg-card-soft: rgba(79, 70, 229, 0.15);
+      --border: #334155;        
+      --text-main: #F3F4F6;     
+      --text-muted: #9CA3AF;    
+      --input-bg: #1E293B;
+      --track-bg: #374151;
+      --table-head: #1E293B;
+      --modal-bg: #1F2937;
+      --chat-bg: #111827;
+      --chat-bubble: #374151;
+      --pill-bg: rgba(148, 163, 184, 0.08);
+      --shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+    }
+
+    [data-theme="light"] {
+      --bg-outer: #F8FAFC;
+      --bg-sidebar: #FFFFFF;
+      --bg-main: #F1F5F9;
+      --bg-card: #FFFFFF;
+      --bg-card-hover: #F8FAFC;
+      --bg-card-soft: #EEF2FF;
+      --border: #E2E8F0;
+      --text-main: #0F172A;
+      --text-muted: #64748B;
+      --input-bg: #F1F5F9;
+      --track-bg: #E2E8F0;
+      --table-head: #F8FAFC;
+      --modal-bg: #FFFFFF;
+      --chat-bg: #F8FAFC;
+      --chat-bubble: #E2E8F0;
+      --pill-bg: rgba(100, 116, 139, 0.07);
+      --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    
+    /* FIJAR PANTALLA Y BLOQUEAR SCROLL HORIZONTAL */
+    html, body { height: 100%; width: 100%; overflow: hidden; }
+    body { background: var(--bg-outer); color: var(--text-main); display: flex; }
+    .app { display: flex; width: 100%; height: 100vh; background: var(--bg-main); overflow: hidden; }
+
+    /* Sidebar */
+    .sidebar {
+      width: 228px; background: var(--bg-sidebar); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; justify-content: space-between; padding: 20px 0; flex-shrink: 0;
+      overflow-y: auto; overflow-x: hidden;
+    }
+    .brand { padding: 0 20px 22px; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); margin-bottom: 10px;}
+    .brand-badge {
+      width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      background: linear-gradient(135deg, var(--p400), var(--p600)); color: #fff; font-size: 13px; font-weight: 800;
+    }
+
+    .nav-section { margin-top: 14px; }
+    .nav-label { padding: 6px 20px; font-size: 11px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+    .nav-item {
+      padding: 10px 20px; font-size: 13px; color: var(--text-muted); cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; border-left: 3px solid transparent; transition: 0.15s;
+    }
+    .nav-item:hover { color: var(--text-main); background: var(--bg-card-hover); }
+    .nav-item.active {
+      color: var(--p400); font-weight: 600;
+      background: var(--bg-card-soft);
+      border-left-color: var(--p400);
+    }
+    .badge-soft { background: var(--track-bg); color: var(--text-main); font-size: 10px; font-weight:600; padding: 2px 8px; border-radius: 10px; }
+
+    .sidebar-footer { padding: 16px 16px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+    .footer-meta { font-size: 11px; color: var(--text-muted); text-align: center; margin-bottom: 5px;}
+    .btn-primary {
+      width: 100%; padding: 10px 14px; border: none; border-radius: 8px; cursor: pointer;
+      color: #fff; font-size: 12px; font-weight: 600;
+      background: var(--p500);
+      box-shadow: 0 4px 6px rgba(79, 70, 229, 0.2); transition: 0.15s;
+    }
+    .btn-primary:hover { background: var(--p600); }
+    .btn-outline-sm {
+      width: 100%; padding: 9px 14px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer;
+      color: var(--text-main); font-size: 12px; font-weight: 600; background: transparent; transition: 0.15s;
+      display: flex; justify-content: center; gap: 8px; align-items: center;
+    }
+    .btn-outline-sm:hover { background: var(--bg-card-hover); border-color: var(--p400); }
+
+    /* Main */
+    .main { flex: 1; padding: 18px 20px; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 12px; flex-shrink: 0; flex-wrap: wrap; }
+    .topbar h1 { font-size: 20px; font-weight: 700; min-width: 0; }
+    .topbar-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; max-width: 100%; }
+
+    .search-box {
+      background: var(--bg-card); border: 1px solid var(--border); color: var(--text-main);
+      padding: 8px 14px; border-radius: 8px; font-size: 12px; width: 270px; max-width: 100%; outline: none; transition: border 0.15s;
+    }
+    .search-box:focus { border-color: var(--p400); }
+
+    .btn-add {
+      background: var(--p500); border: none; color: #fff;
+      padding: 8px 16px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; transition: 0.15s; white-space: nowrap;
+    }
+    .btn-add:hover { background: var(--p600); }
+    .btn-outline {
+      background: var(--bg-card); border: 1px solid var(--border); color: var(--text-main);
+      padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; transition: 0.15s;
+      display: flex; align-items: center; gap: 6px; white-space: nowrap;
+    }
+    .btn-outline:hover { border-color: var(--p400); background: var(--bg-card-hover); }
+
+    .theme-toggle {
+      display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex-shrink: 0;
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; color: var(--text-muted);
+    }
+    .theme-toggle:hover { color: var(--text-main); border-color: var(--p400); }
+
+    /* Señalizador sutil de Analista */
+    .analyst-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--text-muted);
+      background: var(--pill-bg);
+      border: 1px solid var(--border);
+      padding: 1px 7px;
+      border-radius: 999px;
+      line-height: 1.45;
+      white-space: nowrap;
+      vertical-align: middle;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .analyst-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      opacity: 0.85;
+    }
+    .analyst-sub {
+      margin-top: 3px;
+      max-width: 100%;
+      overflow: hidden;
+    }
+
+    /* Filtro sutil en gráfica de líneas */
+    .chart-filter-bar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .chart-filter-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s;
+      line-height: 1.4;
+    }
+    .chart-filter-btn:hover {
+      color: var(--text-main);
+      border-color: var(--p400);
+    }
+    .chart-filter-btn.active {
+      background: var(--bg-card-soft);
+      border-color: var(--p400);
+      color: var(--p300);
+    }
+    [data-theme="light"] .chart-filter-btn.active {
+      color: var(--p600);
+    }
+
+    /* Click para copiar (BS y Nombre PC) */
+    .copy-val {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 5px;
+      margin: -2px -5px;
+      border-radius: 5px;
+      cursor: copy;
+      max-width: calc(100% + 10px);
+      overflow: hidden;
+      transition: background 0.15s, color 0.15s;
+    }
+    .copy-val-txt {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .copy-val:hover {
+      background: var(--bg-card-soft);
+      color: var(--p300);
+    }
+    .copy-val .copy-ico {
+      font-size: 10px;
+      opacity: 0;
+      flex-shrink: 0;
+      transition: opacity 0.15s;
+    }
+    .copy-val:hover .copy-ico {
+      opacity: 0.85;
+    }
+    .detail-box.copiable {
+      cursor: copy;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .detail-box.copiable:hover {
+      border-color: var(--p400);
+    }
+
+    /* Toast de copiado */
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      right: 24px;
+      background: var(--bg-card);
+      color: var(--text-main);
+      border: 1px solid var(--p400);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      z-index: 120;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      max-width: calc(100vw - 48px);
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Grid Dashboard */
+    .dashboard-grid { 
+      display: grid; 
+      grid-template-columns: repeat(4, minmax(0, 1fr)); 
+      grid-template-rows: auto 1.15fr 0.85fr; 
+      gap: 16px; 
+      flex: 1; 
+      min-height: 0;
+      overflow-x: hidden;
+    }
+    
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px 18px; box-shadow: var(--shadow); 
+      display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden;
+    }
+    .clickable { cursor: pointer; transition: transform 0.15s, border-color 0.15s; }
+    .clickable:hover { transform: translateY(-2px); border-color: var(--p400); }
+    .click-hint { font-size: 10px; font-weight: 600; color: var(--p300); opacity: 0.8; }
+    .card-title { font-size: 13px; font-weight: 600; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0;}
+
+    /* KPI Cards */
+    .kpi-grad-1 { background: linear-gradient(135deg, #4F46E5 0%, #3730A3 100%); border: none; color: #fff; justify-content: space-between;}
+    .kpi-grad-2 { background: linear-gradient(135deg, #3B82F6 0%, #1E3A8A 100%); border: none; color: #fff; justify-content: space-between;}
+    
+    .kpi-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .kpi-label { font-size: 12px; opacity: 0.9; font-weight: 500; line-height: 1.3; }
+    .kpi-val { font-size: 30px; font-weight: 800; margin: 6px 0 4px 0; }
+    .kpi-sub { font-size: 11px; opacity: 0.85; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;}
+    .kpi-sub span { background: rgba(255,255,255,0.15); padding: 2px 6px; border-radius: 4px; }
+
+    .kpi-solid { justify-content: space-between; }
+    .kpi-icon { width: 32px; height: 32px; flex-shrink: 0; background: var(--bg-card-soft); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--p400); }
+
+    /* Contenedores de Gráficas */
+    .span-2 { grid-column: span 2; }
+    
+    .chart-container { position: relative; flex: 1; min-height: 0; width: 100%; }
+    .chart-container canvas { position: absolute; top: 0; left: 0; width: 100% !important; height: 100% !important; }
+    
+    .prog-list { display: flex; flex-direction: column; gap: 11px; margin-top: 4px; flex: 1; overflow-y: auto; overflow-x: hidden; padding-right: 4px;}
+    .prog-item { display: flex; flex-direction: column; gap: 5px; cursor: pointer; min-width: 0; }
+    .prog-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; color: var(--text-main); min-width: 0; }
+    .prog-head-left { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+    .prog-head-left > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .prog-head > span:last-child { color: var(--text-muted); font-size: 11px; white-space: nowrap; flex-shrink: 0; }
+    .prog-track { width: 100%; height: 8px; border-radius: 4px; background: var(--track-bg); overflow: hidden; }
+    .prog-fill { height: 100%; border-radius: 4px; background: var(--p500); }
+
+    /* Vistas Secundarias (Tablas SIN scroll horizontal) */
+    .hidden { display: none !important; }
+    .view-section { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+    .table-wrap { flex: 1; min-height: 0; width: 100%; overflow-y: auto; overflow-x: hidden; border-radius: 8px; border: 1px solid var(--border); }
+    table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 11px; }
+    th {
+      text-align: left; padding: 10px 6px; background: var(--table-head); color: var(--text-muted);
+      position: sticky; top: 0; font-weight: 600; z-index: 2;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    td {
+      padding: 8px 6px; border-bottom: 1px solid var(--border); color: var(--text-main);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle;
+    }
+    td.wrap {
+      white-space: normal; word-break: break-word; overflow-wrap: anywhere;
+    }
+    tbody tr { cursor: pointer; transition: background 0.14s; }
+    tbody tr:hover td { background: var(--bg-card-hover); }
+
+    .tag-ok { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; background: rgba(16,185,129,0.15); color: #10B981; padding: 2px 6px; border-radius: 5px; font-size: 10px; font-weight: 600; }
+    .tag-warn { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; background: rgba(239,68,68,0.15); color: #EF4444; padding: 2px 6px; border-radius: 5px; font-size: 10px; font-weight: 600; }
+    .tag-chip { background: var(--bg-card-soft); color: var(--p400); padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; }
+    .actions-cell { display: flex; align-items: center; gap: 3px; }
+    .action-btn { background: var(--bg-card-soft); border: none; color: var(--p400); padding: 4px 6px; border-radius: 5px; font-size: 11px; font-weight: 600; cursor: pointer; line-height: 1; }
+    .action-btn:hover { background: var(--p500); color: #fff; }
+    .action-btn.del { background: rgba(239,68,68,0.1); color: #EF4444; }
+    .action-btn.del:hover { background: #EF4444; color: #fff; }
+    .opt-toggle { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-muted); cursor: pointer; font-weight: 500; }
+
+    /* MODALES */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+      display: flex; align-items: center; justify-content: center; z-index: 50; padding: 14px;
+    }
+    .modal-backdrop.top-layer { z-index: 70; }
+    
+    .modal {
+      background: var(--modal-bg); border: 1px solid var(--border);
+      border-radius: 16px; width: 100%; max-width: 820px; max-height: 90vh; padding: 20px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+      overflow: hidden; display: flex; flex-direction: column;
+    }
+    .modal.modal-lg { max-width: min(1280px, 96vw); }
+
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-shrink: 0; gap: 10px; }
+    .modal-title-wrap { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .modal-icon { width: 40px; height: 40px; flex-shrink: 0; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: var(--bg-card-soft); color: var(--p400); font-size: 18px; }
+    .modal-sub { font-size: 12px; color: var(--text-muted); margin-top: 3px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .modal-close { width: 32px; height: 32px; flex-shrink: 0; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text-main); cursor: pointer; display: flex; align-items: center; justify-content: center;}
+    .modal-close:hover { background: var(--bg-card-hover); }
+    .modal-body { overflow-y: auto; overflow-x: hidden; flex: 1; padding-right: 2px;}
+
+    .modal-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .m-stat { background: var(--bg-card-soft); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; }
+    .m-stat-lbl { font-size: 10px; text-transform: uppercase; color: var(--text-muted); font-weight: 600; letter-spacing: 0.5px;}
+    .m-stat-val { font-size: 20px; font-weight: 800; margin-top: 4px; color: var(--p400);}
+
+    .modal-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .chip-bar { display: flex; gap: 8px; flex-wrap: wrap; }
+    .chip-btn { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--text-muted); font-size: 11px; font-weight: 600; cursor: pointer; transition: 0.15s;}
+    .chip-btn:hover { border-color: var(--p400); color: var(--text-main); }
+    .chip-btn.active { background: var(--p500); border-color: var(--p500); color: #fff; }
+
+    .modal-table-wrap { width: 100%; border-radius: 8px; border: 1px solid var(--border); max-height: 52vh; overflow-y: auto; overflow-x: hidden; }
+    .modal-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 11px; }
+    .modal-table th { padding: 9px 6px; font-size: 10px; text-transform: uppercase; background: var(--table-head); position: sticky; top: 0; z-index: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .modal-table td { padding: 7px 6px; border-bottom: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .detail-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .detail-box { background: var(--bg-card-soft); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+    .detail-box .lbl { font-size: 10px; color: var(--text-muted); text-transform: uppercase; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+    .detail-box .val { font-size: 13px; font-weight: 600; margin-top: 4px; word-break: break-word; }
+
+    .form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .col-span-2 { grid-column: span 2; }
+    .field label { display: block; font-size: 11px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+    .field input, .field select { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text-main); font-size: 12px; outline: none; transition: border 0.15s;}
+    .field input:focus, .field select:focus { border-color: var(--p400); }
+
+    .loader { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.8); color: #F3F4F6; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 99; gap: 12px; backdrop-filter: blur(4px);}
+    .spinner { width: 40px; height: 40px; border: 3px solid rgba(255,255,255,0.1); border-top-color: var(--p400); border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @media (max-width: 1200px) {
+      .dashboard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; overflow-y: auto; overflow-x: hidden; }
+      .span-2 { grid-column: span 2; }
+    }
+    @media (max-width: 768px) {
+      .sidebar { width: 190px; }
+      .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
+      .span-2 { grid-column: span 1; }
+      .form-grid, .detail-grid { grid-template-columns: minmax(0, 1fr); }
+      .col-span-2 { grid-column: span 1; }
+    }
+  </style>
+</head>
+<body>
+  <div id="loader" class="loader">
+    <div class="spinner"></div>
+    <div style="font-size:14px; font-weight:600;">Cargando inventario en vivo...</div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <div class="app">
+    <aside class="sidebar">
+      <div>
+        <div class="brand">
+          <div class="brand-badge">TI</div>
+          <span>Inventario Agencias</span>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-label">Analítica</div>
+          <div class="nav-item active" onclick="irVista('graphs', this)">
+            <span>Panel Principal</span>
+          </div>
+          <div class="nav-item" onclick="irVista('agencias', this)">
+            <span>Por Agencia</span> <span class="badge-soft" id="navAg">0</span>
+          </div>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-label">Inventario</div>
+          <div class="nav-item" onclick="irVista('table', this)">
+            <span>Todos los Equipos</span> <span class="badge-soft" id="navReg">0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="footer-meta">Actualizado: <span id="syncTime">--:--</span></div>
+        <button class="btn-outline-sm" onclick="exportarCSV()">⬇ Exportar CSV</button>
+        <button class="btn-primary" onclick="sincronizarSheets()">🔄 Sincronizar Datos</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="topbar">
+        <h1 id="pageTitle">Inventario de Agencias</h1>
+        <div class="topbar-actions">
+          <input type="text" id="globalSearch" class="search-box" placeholder="Buscar analista, agencia, BS, empleado, PC, serial..." oninput="filtrarTabla()" />
+          <button class="btn-add" onclick="abrirModalForm()">+ Nuevo Registro</button>
+          <div class="theme-toggle" onclick="toggleTheme()" title="Cambiar tema">
+            <span id="themeIcon">☀️</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- VISTA 1: DASHBOARD -->
+      <section id="view-graphs" class="dashboard-grid">
+        <!-- Fila 1: 4 Tarjetas KPI -->
+        <div class="card kpi-grad-1 clickable" onclick="abrirModalEquipos('todos')">
+          <div class="kpi-top">
+            <div class="kpi-label">Número Total de Equipos</div>
+            <span class="click-hint">Ver detalle ↗</span>
+          </div>
+          <div>
+            <div class="kpi-val" id="kpiTotalEquipos">0</div>
+            <div class="kpi-sub" id="kpiEquiposSub"><span>0 PCs</span> <span>0 Impresoras</span></div>
+          </div>
+        </div>
+
+        <div class="card kpi-grad-2 clickable" onclick="abrirModalImpresoras('olivetti')">
+          <div class="kpi-top">
+            <div class="kpi-label">Número Total de Impresoras</div>
+            <span class="click-hint">Ver detalle ↗</span>
+          </div>
+          <div>
+            <div class="kpi-val" id="kpiTotalImpresoras">0</div>
+            <div class="kpi-sub" id="kpiImpresorasSub"><span>0 Olivetti</span></div>
+          </div>
+        </div>
+
+        <div class="card kpi-solid clickable" onclick="abrirModalEquipos('pcs')">
+          <div class="kpi-top">
+            <div class="kpi-label" style="color: var(--text-main); font-weight:600;">PCs / Estaciones</div>
+            <div class="kpi-icon">💻</div>
+          </div>
+          <div>
+            <div class="kpi-val" style="color: var(--text-main);" id="kpiPcs">0</div>
+            <div class="kpi-sub" style="color: var(--text-muted);" id="kpiEsetSub">0 registros · ESET OK 0/0</div>
+          </div>
+        </div>
+
+        <div class="card kpi-solid clickable" onclick="abrirModalAgenciasLista()">
+          <div class="kpi-top">
+            <div class="kpi-label" style="color: var(--text-main); font-weight:600;">Agencias y TCASH</div>
+            <div class="kpi-icon">🏢</div>
+          </div>
+          <div>
+            <div class="kpi-val" style="color: var(--text-main);" id="kpiAgNum">0</div>
+            <div class="kpi-sub" style="color: var(--text-muted);" id="kpiWsusSub">0 dispositivos TCASH · WSUS OK 0/0</div>
+          </div>
+        </div>
+
+        <!-- Fila 2 -->
+        <div class="card span-2">
+          <div class="card-title">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span>PCs vs Impresoras por Agencia</span>
+              <span style="font-size:10px; font-weight:400; color:var(--text-muted);">— PCs &nbsp; -- Imp.</span>
+            </div>
+            <div id="chartLineFilters" class="chart-filter-bar"></div>
+          </div>
+          <div class="chart-container">
+            <canvas id="chartLine"></canvas>
+          </div>
+        </div>
+
+        <div class="card span-2">
+          <div class="card-title">
+            <span>Top Agencias por Equipos</span>
+            <span style="font-size:11px; color:var(--p400); cursor:pointer;" onclick="abrirModalAgenciasLista()">Ver todas ↗</span>
+          </div>
+          <div class="prog-list" id="topAgenciasProgress"></div>
+        </div>
+
+        <!-- Fila 3 -->
+        <div class="card span-2">
+          <div class="card-title">
+            <span>Puestos por Cargo</span>
+            <span style="font-size:11px; color:var(--text-muted);">Clic para filtrar</span>
+          </div>
+          <div class="chart-container">
+            <canvas id="chartCargos"></canvas>
+          </div>
+        </div>
+
+        <div class="card span-2">
+          <div class="card-title">
+            <span>Desglose de Impresoras y Periféricos</span>
+            <span style="font-size:11px; color:var(--text-muted);">Clic para filtrar</span>
+          </div>
+          <div class="chart-container">
+            <canvas id="chartPerif"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISTA 2: POR AGENCIA -->
+      <section id="view-agencias" class="view-section hidden">
+        <div class="card-title">Resumen por Agencia <span style="font-weight:400; color:var(--text-muted);">(clic en cualquier fila para ver detalle)</span></div>
+        <div class="table-wrap">
+          <table>
+            <colgroup>
+              <col style="width:34%"><col style="width:7%"><col style="width:7%"><col style="width:9%">
+              <col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:7%">
+              <col style="width:7%"><col style="width:8%">
+            </colgroup>
+            <thead>
+              <tr>
+                <th>Agencia</th><th>Reg.</th><th>PCs</th><th>Impresoras</th>
+                <th>Láser</th><th>Olivetti</th><th>ZC300</th><th>Evolis</th><th>TCASH</th><th>Total Eq.</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyAgencias"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- VISTA 3: TODOS LOS EQUIPOS -->
+      <section id="view-table" class="view-section hidden">
+        <div class="card-title" style="flex-shrink: 0;">
+          <span>Inventario General — Campos Completos <span style="font-weight:400; color:var(--text-muted);">(clic en BS o Nombre PC para copiar · clic en fila para ficha)</span></span>
+          <div style="display:flex; align-items:center; gap:14px;">
+            <label class="opt-toggle">
+              <input type="checkbox" id="chkEsetWsus" onchange="filtrarTabla()" /> Ver ESET / WSUS
+            </label>
+            <span id="tableCount" style="color: var(--p400); font-weight:600;">0 registros</span>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <colgroup id="colgroupInv"></colgroup>
+            <thead><tr id="theadInv"></tr></thead>
+            <tbody id="tbodyInv"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL DETALLE -->
+  <div id="modalDetalle" class="modal-backdrop hidden" onclick="cerrarSiBackdrop(event, 'modalDetalle')">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-icon" id="mdIcon">📊</div>
+          <div>
+            <h2 id="mdTitle" style="font-size:18px;">Detalle</h2>
+            <div class="modal-sub" id="mdSubtitle">Información en vivo</div>
+          </div>
+        </div>
+        <button class="modal-close" onclick="cerrarModalDetalle()">✕</button>
+      </div>
+      <div class="modal-body" id="mdBody"></div>
+    </div>
+  </div>
+
+  <!-- MODAL CREAR / EDITAR REGISTRO -->
+  <div id="modalForm" class="modal-backdrop top-layer hidden" onclick="cerrarSiBackdrop(event, 'modalForm')">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-icon">✎</div>
+          <div>
+            <h3 id="modalFormTitle" style="font-size:18px;">Nuevo Registro TI</h3>
+            <div class="modal-sub">Se guarda directo en Google Sheets</div>
+          </div>
+        </div>
+        <button class="modal-close" onclick="cerrarModalForm()">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="frmEquipo" onsubmit="guardarEquipo(event)">
+          <input type="hidden" id="fRowNumber" />
+          <input type="hidden" id="fOriginalAnalista" />
+          <div class="form-grid">
+            <div class="field col-span-2">
+              <label>Agencia *</label>
+              <input list="dlAgencias" id="fAgencia" required oninput="sincronizarAnalistaDesdeAgencia()" onchange="sincronizarAnalistaDesdeAgencia()" />
+              <datalist id="dlAgencias"></datalist>
+            </div>
+            <div class="field">
+              <label>Analista *</label>
+              <select id="fAnalista" required></select>
+            </div>
+
+            <div class="field"><label># Agencia</label><input id="fNumAg" /></div>
+            <div class="field"><label>BS</label><input id="fBs" /></div>
+            <div class="field"><label>Cargo</label><input id="fCargo" /></div>
+
+            <div class="field"><label>Empleado</label><input id="fEmpleado" /></div>
+            <div class="field"><label>Nombre PC</label><input id="fNombrePc" /></div>
+            <div class="field"><label>Serial PC</label><input id="fSerialPc" /></div>
+
+            <div class="field"><label>IP ZC300</label><input id="fZc300" /></div>
+            <div class="field"><label>Imp. Láser (Canon / Ricoh)</label><input id="fLaser" /></div>
+            <div class="field"><label>Olivetti / Modelo</label><input id="fModOliv" /></div>
+
+            <div class="field"><label>Serial Olivetti</label><input id="fSerOliv" /></div>
+            <div class="field"><label>TCASH</label><input id="fTcash" /></div>
+            <div class="field"><label>Evolis</label><input id="fIpOcs" /></div>
+
+            <div class="field"><label>Estatus ESET (Opcional)</label><select id="fEset"></select></div>
+            <div class="field"><label>Estatus WSUS (Opcional)</label><select id="fWsus"></select></div>
+          </div>
+          <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px;">
+            <button type="button" class="btn-outline" onclick="cerrarModalForm()">Cancelar</button>
+            <button type="submit" class="btn-add">Guardar Cambios</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let DATA = null;
+    let charts = {};
+    let ultimoModalCallback = null;
+    let toastTimer = null;
+    let filtroAnalistaGrafica = 'TODAS';
+
+    // Colores sutiles para identificar al analista dueño de cada agencia
+    const ANALYST_COLORS = {
+      'Paola Rondon': '#38BDF8',
+      'Andri Carrero': '#34D399',
+      'Richard Moncada': '#FBBF24'
+    };
+
+    function colorAnalista(nombre) {
+      return ANALYST_COLORS[nombre] || '#A5B4FC';
+    }
+
+    function badgeAnalista(nombre) {
+      if (!nombre) return '';
+      return `<span class="analyst-pill" title="Analista asignado: ${escHtml(nombre)}"><span class="analyst-dot" style="background:${colorAnalista(nombre)}"></span>${escHtml(nombre)}</span>`;
+    }
+
+    // Copiar al portapapeles (con fallback para iframe de Google Apps Script)
+    function mostrarToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+    }
+
+    function copiarFallback(texto, onOk) {
+      const ta = document.createElement('textarea');
+      ta.value = texto;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        if (onOk) onOk();
+      } catch (e) {
+        alert('No se pudo copiar automáticamente: ' + texto);
+      }
+      document.body.removeChild(ta);
+    }
+
+    function copiarTexto(event, valor, etiqueta = '') {
+      if (event) event.stopPropagation();
+      const texto = String(valor || '').trim();
+      if (!texto) return;
+
+      const onOk = () => mostrarToast(`📋 ${etiqueta ? etiqueta + ' copiado: ' : 'Copiado: '}${texto}`);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(texto).then(onOk).catch(() => copiarFallback(texto, onOk));
+      } else {
+        copiarFallback(texto, onOk);
+      }
+    }
+
+    function renderCopiable(val, etiqueta, bold = false) {
+      if (!val) return '<span style="opacity:0.4">—</span>';
+      const contenido = bold ? `<b>${escHtml(val)}</b>` : escHtml(val);
+      return `<span class="copy-val" title="Clic para copiar ${escHtml(etiqueta)}: ${escHtml(val)}" onclick="copiarTexto(event, '${escAttr(val)}', '${escAttr(etiqueta)}')"><span class="copy-val-txt">${contenido}</span><span class="copy-ico">⧉</span></span>`;
+    }
+
+    // Plugin para dibujar el texto en el centro de las gráficas de Dona
+    const centerTextPlugin = {
+      id: 'centerText',
+      afterDraw: function(chart) {
+        if (chart.config.type !== 'doughnut') return;
+        const { ctx, chartArea: { top, bottom, left, right, width, height } } = chart;
+        ctx.save();
+        
+        const total = chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
+        ctx.font = 'bold 22px "Inter", sans-serif';
+        ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--text-main').trim();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(total, left + width / 2, top + height / 2 - 10);
+
+        const label = chart.options.plugins.centerText ? chart.options.plugins.centerText.text : '';
+        if (label) {
+          ctx.font = '11px "Inter", sans-serif';
+          ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--text-muted').trim();
+          ctx.fillText(label, left + width / 2, top + height / 2 + 14);
+        }
+        ctx.restore();
+      }
+    };
+    Chart.register(centerTextPlugin);
+
+    window.addEventListener('DOMContentLoaded', () => {
+      if (document.documentElement.getAttribute('data-theme') === 'dark') {
+        document.getElementById('themeIcon').textContent = '☀️';
+      } else {
+        document.getElementById('themeIcon').textContent = '🌙';
+      }
+      cargarDatos();
+    });
+
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        if (!document.getElementById('modalForm').classList.contains('hidden')) cerrarModalForm();
+        else if (!document.getElementById('modalDetalle').classList.contains('hidden')) cerrarModalDetalle();
+      }
+    });
+
+    function setLoading(on) { document.getElementById('loader').classList.toggle('hidden', !on); }
+    function normJS(v) { return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+    function esActivoJS(v) {
+      const n = normJS(v);
+      return n !== '' && !['no', 'n/a', '-', '0', 'x', 'xx', 'no posee', 'ninguno', 'ninguna'].includes(n);
+    }
+    function escHtml(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function escAttr(s) {
+      return String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    }
+
+    function analizarFilaJS(item) {
+      const r = item.values;
+      const pc = esActivoJS(r[5]) || esActivoJS(r[6]);
+      const laser = esActivoJS(r[10]);
+      const olivetti = esActivoJS(r[11]) || esActivoJS(r[12]);
+      const zc300 = esActivoJS(r[9]);
+      const valO = r[14];
+      const esIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(valO);
+      const evolis = esActivoJS(valO) && !esIp && (normJS(item.colOHeader).includes('evolis') || normJS(valO) === 'si' || normJS(valO).includes('evolis'));
+      const tcash = esActivoJS(r[13]);
+      return { pc, laser, olivetti, zc300, evolis, tcash, algunaImp: laser || olivetti || zc300 || evolis };
+    }
+
+    function catCargoJS(cargo) {
+      const c = normJS(cargo);
+      if (c.includes('geren')) return 'Gerencia';
+      if (c.includes('contad')) return 'Contador';
+      if (c.includes('ejecutiv')) return 'Ejecutivo';
+      if (c.includes('caja') || c.includes('taquilla')) return 'Caja / Taquilla';
+      if (c.includes('vp') || c.includes('espec')) return 'Especialista / VP';
+      return 'Otros';
+    }
+
+    function cargarDatos() {
+      setLoading(true);
+      google.script.run
+        .withSuccessHandler(res => { DATA = res; renderTodo(); setLoading(false); })
+        .withFailureHandler(err => { alert(err.message); setLoading(false); })
+        .apiObtenerEstadoCompleto();
+    }
+
+    function sincronizarSheets() {
+      setLoading(true);
+      google.script.run
+        .withSuccessHandler(res => { DATA = res; renderTodo(); setLoading(false); })
+        .withFailureHandler(err => { alert(err.message); setLoading(false); })
+        .apiSincronizarHojas();
+    }
+
+    function toggleTheme() {
+      const html = document.documentElement;
+      const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', next);
+      document.getElementById('themeIcon').textContent = next === 'dark' ? '☀️' : '🌙';
+      if (DATA) renderGraficos();
+    }
+
+    function renderTodo() {
+      const k = DATA.kpis;
+      const imp = k.desgloseImpresoras;
+
+      document.getElementById('syncTime').textContent = DATA.actualizado;
+      document.getElementById('navAg').textContent = k.totalAgencias;
+      document.getElementById('navReg').textContent = k.totalRegistros;
+
+      // KPIs Principales
+      document.getElementById('kpiTotalEquipos').textContent = k.totalEquipos;
+      document.getElementById('kpiEquiposSub').innerHTML = `<span>${k.totalPcs} PCs</span> <span>${imp.olivetti} Impresoras</span>`;
+      
+      document.getElementById('kpiTotalImpresoras').textContent = imp.olivetti;
+      document.getElementById('kpiImpresorasSub').innerHTML = `<span>${imp.olivetti} Olivetti</span>`;
+      
+      document.getElementById('kpiPcs').textContent = k.totalPcs;
+      document.getElementById('kpiEsetSub').innerHTML = `${k.totalRegistros} registros · ESET OK <b>${k.totalEsetOk}/${k.totalPcs}</b>`;
+      
+      document.getElementById('kpiAgNum').textContent = k.totalAgencias;
+      document.getElementById('kpiWsusSub').innerHTML = `${k.totalTcash} dispositivos TCASH · WSUS OK <b>${k.totalWsusOk}/${k.totalPcs}</b>`;
+
+      // Listas y Formularios
+      document.getElementById('dlAgencias').innerHTML = DATA.agenciasLista.map(a => `<option value="${escHtml(a)}">`).join('');
+      document.getElementById('fAnalista').innerHTML = (DATA.analistasLista || []).map(an => `<option value="${escHtml(an)}">${escHtml(an)}</option>`).join('');
+      const optEstados = `<option value="">--</option>` + DATA.estadosLista.map(e => `<option value="${escHtml(e)}">${escHtml(e)}</option>`).join('');
+      document.getElementById('fEset').innerHTML = optEstados;
+      document.getElementById('fWsus').innerHTML = optEstados;
+
+      const topProg = [...DATA.porAgencia].sort((a, b) => b.totalEquipos - a.totalEquipos).slice(0, 5);
+      const maxEq = topProg[0]?.totalEquipos || 1;
+      document.getElementById('topAgenciasProgress').innerHTML = topProg.map(a => `
+        <div class="prog-item" onclick="abrirModalAgencia('${escAttr(a.agencia)}')">
+          <div class="prog-head">
+            <div class="prog-head-left">
+              <span>${escHtml(a.nombreCorto)}</span>
+              ${badgeAnalista(a.analista)}
+            </div>
+            <span>${a.totalEquipos} eq. (${a.pcs} PC / ${a.impresoras} Imp)</span>
+          </div>
+          <div class="prog-track"><div class="prog-fill" style="width:${Math.round((a.totalEquipos / maxEq) * 100)}%"></div></div>
+        </div>
+      `).join('');
+
+      renderGraficos();
+      renderAgencias();
+      filtrarTabla();
+      if (ultimoModalCallback && !document.getElementById('modalDetalle').classList.contains('hidden')) {
+        ultimoModalCallback();
+      }
+    }
+
+    function setFiltroAnalistaGrafica(analista) {
+      filtroAnalistaGrafica = analista;
+      renderFiltroAnalistaGrafica();
+      renderGraficoLinea();
+    }
+
+    function renderFiltroAnalistaGrafica() {
+      const cont = document.getElementById('chartLineFilters');
+      if (!cont || !DATA) return;
+      const btns = [
+        `<button class="chart-filter-btn ${filtroAnalistaGrafica === 'TODAS' ? 'active' : ''}" onclick="setFiltroAnalistaGrafica('TODAS')">Todas</button>`
+      ];
+      (DATA.analistasLista || []).forEach(an => {
+        const corto = an.split(' ')[0];
+        btns.push(
+          `<button class="chart-filter-btn ${filtroAnalistaGrafica === an ? 'active' : ''}" title="Ver agencias de ${escHtml(an)}" onclick="setFiltroAnalistaGrafica('${escAttr(an)}')">` +
+          `<span class="analyst-dot" style="background:${colorAnalista(an)}"></span>${escHtml(corto)}</button>`
+        );
+      });
+      cont.innerHTML = btns.join('');
+    }
+
+    function renderGraficoLinea() {
+      if (!DATA) return;
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const gridColor = isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)';
+      const textColor = isDark ? '#9CA3AF' : '#64748B';
+      Chart.defaults.color = textColor;
+
+      const ags = DATA.porAgencia.filter(a =>
+        a.registros > 0 && (filtroAnalistaGrafica === 'TODAS' || a.analista === filtroAnalistaGrafica)
+      );
+      if (charts.line) charts.line.destroy();
+
+      const hoverCursor = (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : 'default'; };
+      const esTodas = filtroAnalistaGrafica === 'TODAS';
+
+      charts.line = new Chart(document.getElementById('chartLine'), {
+        type: 'line',
+        data: {
+          labels: ags.map(a => a.nombreCorto.slice(0, esTodas ? 12 : 16)),
+          datasets: [
+            { label: 'PCs', data: ags.map(a => a.pcs), borderColor: '#5865DA', backgroundColor: 'rgba(88,101,218,0.1)', tension: 0.4, borderWidth: 2.5, pointRadius: esTodas ? 3.5 : 4.5, pointHoverRadius: 6, fill: true },
+            { label: 'Impresoras', data: ags.map(a => a.impresoras), borderColor: '#9CA3AF', tension: 0.4, borderWidth: 2, borderDash: [5, 4], pointRadius: esTodas ? 2.5 : 3.5, pointHoverRadius: 6 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, onHover: hoverCursor,
+          onClick: (_, els) => { if (els.length) abrirModalAgencia(ags[els[0].index].agencia); },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                title: items => {
+                  const idx = items[0]?.dataIndex;
+                  return idx !== undefined && ags[idx] ? ags[idx].nombreCorto : '';
+                },
+                afterTitle: items => {
+                  const idx = items[0]?.dataIndex;
+                  return idx !== undefined && ags[idx]?.analista ? `Analista: ${ags[idx].analista}` : '';
+                }
+              }
+            }
+          },
+          scales: { 
+            x: {
+              grid: { display: false },
+              ticks: {
+                autoSkip: esTodas,
+                maxRotation: 90,
+                minRotation: 90,
+                font: { size: esTodas ? 9 : 10 }
+              }
+            }, 
+            y: { beginAtZero: true, grid: { color: gridColor }, ticks: { font: { size: 10 }, stepSize: 1 } } 
+          }
+        }
+      });
+    }
+
+    function renderGraficos() {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const textColor = isDark ? '#9CA3AF' : '#64748B';
+      Chart.defaults.color = textColor;
+      Chart.defaults.font.family = "'Inter', sans-serif";
+
+      const kill = id => { if (charts[id]) charts[id].destroy(); };
+      const hoverCursor = (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : 'default'; };
+
+      // 1. Line Chart (PCs vs Impresoras) con filtro por analista
+      renderFiltroAnalistaGrafica();
+      renderGraficoLinea();
+
+      // 2. Doughnut Cargos
+      kill('cargos');
+      charts.cargos = new Chart(document.getElementById('chartCargos'), {
+        type: 'doughnut',
+        data: {
+          labels: DATA.porCargo.map(c => c.cargo),
+          datasets: [{ data: DATA.porCargo.map(c => c.total), backgroundColor: ['#4F46E5', '#6366F1', '#818CF8', '#A5B4FC', '#C7D2FE'], borderWidth: 0, hoverOffset: 4 }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, cutout: '75%', onHover: hoverCursor,
+          onClick: (_, els) => { if (els.length) abrirModalCargo(DATA.porCargo[els[0].index].cargo); },
+          plugins: { 
+            legend: { position: 'right', labels: { boxWidth: 8, usePointStyle: true, pointStyle: 'circle', font: {size: 11} } },
+            centerText: { text: 'Puestos' }
+          }
+        }
+      });
+
+      // 3. Doughnut Impresoras
+      kill('perif');
+      const imp = DATA.kpis.desgloseImpresoras;
+      const perifKeys = ['laser', 'olivetti', 'zc300', 'evolis', 'tcash'];
+      charts.perif = new Chart(document.getElementById('chartPerif'), {
+        type: 'doughnut',
+        data: {
+          labels: ['Imp. Láser', 'Olivetti', 'Zebra ZC300', 'Evolis', 'TCASH'],
+          datasets: [{ data: [imp.laser, imp.olivetti, imp.zc300, imp.evolis, DATA.kpis.totalTcash], backgroundColor: ['#3B82F6', '#60A5FA', '#93C5FD', '#BFDBFE', '#DBEAFE'], borderWidth: 0, hoverOffset: 4 }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, cutout: '75%', onHover: hoverCursor,
+          onClick: (_, els) => {
+            if (!els.length) return;
+            const k = perifKeys[els[0].index];
+            if (k === 'tcash') abrirModalTcash();
+            else abrirModalImpresoras(k);
+          },
+          plugins: { 
+            legend: { position: 'right', labels: { boxWidth: 8, usePointStyle: true, pointStyle: 'circle', font: {size: 11} } },
+            centerText: { text: 'Periféricos' }
+          }
+        }
+      });
+    }
+
+    function abrirModalDetalle(icon, title, subtitleHtml, bodyHtml) {
+      document.getElementById('mdIcon').textContent = icon;
+      document.getElementById('mdTitle').textContent = title;
+      document.getElementById('mdSubtitle').innerHTML = subtitleHtml;
+      document.getElementById('mdBody').innerHTML = bodyHtml;
+      document.getElementById('modalDetalle').classList.remove('hidden');
+    }
+
+    function cerrarModalDetalle() {
+      document.getElementById('modalDetalle').classList.add('hidden');
+      ultimoModalCallback = null;
+    }
+
+    function cerrarSiBackdrop(e, id) {
+      if (e.target.id === id) {
+        if (id === 'modalDetalle') cerrarModalDetalle();
+        else cerrarModalForm();
+      }
+    }
+
+    function construirTablaModalHTML(items, filtroTexto = '') {
+      const q = normJS(filtroTexto);
+      const filtrados = items.filter(it => !q || normJS(it.analista + ' ' + it.values.join(' ')).includes(q));
+      const v = x => x ? `<span title="${escHtml(x)}">${escHtml(x)}</span>` : '<span style="opacity:0.4">—</span>';
+
+      return `
+        <div class="modal-table-wrap">
+          <table class="modal-table">
+            <colgroup>
+              <col style="width:15%">
+              <col style="width:3.5%">
+              <col style="width:6%">
+              <col style="width:8.5%">
+              <col style="width:12%">
+              <col style="width:8%">
+              <col style="width:8%">
+              <col style="width:5.5%">
+              <col style="width:6%">
+              <col style="width:6%">
+              <col style="width:6%">
+              <col style="width:5%">
+              <col style="width:5%">
+              <col style="width:5.5%">
+            </colgroup>
+            <thead>
+              <tr>
+                <th>Agencia</th><th>#</th><th>BS</th><th>Cargo</th><th>Empleado</th>
+                <th>Nombre PC</th><th>Serial PC</th><th>ZC300</th><th>Láser</th>
+                <th>Olivetti</th><th>Ser. Oliv.</th><th>TCASH</th><th>Evolis</th><th>Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filtrados.map(({ analista, rowNumber, values: r }) => `
+                <tr onclick="abrirModalFichaRegistro('${escAttr(analista)}', ${rowNumber})">
+                  <td title="${escHtml(r[0])} (${escHtml(analista)})">
+                    ${v(r[0])}
+                    <div class="analyst-sub">${badgeAnalista(analista)}</div>
+                  </td>
+                  <td>${v(r[1])}</td>
+                  <td>${renderCopiable(r[2], 'BS')}</td>
+                  <td>${v(r[3])}</td>
+                  <td>${v(r[4])}</td>
+                  <td>${renderCopiable(r[5], 'Nombre PC', true)}</td>
+                  <td>${v(r[6])}</td>
+                  <td>${v(r[9])}</td><td>${v(r[10])}</td><td>${v(r[11])}</td>
+                  <td>${v(r[12])}</td><td>${v(r[13])}</td><td>${v(r[14])}</td>
+                  <td onclick="event.stopPropagation()">
+                    <div class="actions-cell">
+                      <button class="action-btn" title="Editar" onclick="editarPorFila('${escAttr(analista)}', ${rowNumber})">✎</button>
+                      <button class="action-btn del" title="Eliminar" onclick="eliminarFila('${escAttr(analista)}', ${rowNumber})">✕</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join('') || '<tr><td colspan="14" style="text-align:center; padding:24px;">No hay registros en esta categoría.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function abrirModalEquipos(tabInicial = 'todos') {
+      ultimoModalCallback = () => abrirModalEquipos(tabInicial);
+      const k = DATA.kpis;
+      const lista = DATA.registros.filter(it => {
+        const a = analizarFilaJS(it);
+        if (tabInicial === 'pcs') return a.pc;
+        if (tabInicial === 'impresoras') return a.algunaImp;
+        return a.pc || a.algunaImp;
+      });
+      window._mdListaActual = lista;
+
+      const html = `
+        <div class="modal-stats">
+          <div class="m-stat"><div class="m-stat-lbl">Total Equipos</div><div class="m-stat-val">${k.totalEquipos}</div></div>
+          <div class="m-stat"><div class="m-stat-lbl">PCs / Estaciones</div><div class="m-stat-val">${k.totalPcs}</div></div>
+          <div class="m-stat"><div class="m-stat-lbl">Impresoras</div><div class="m-stat-val">${k.desgloseImpresoras.olivetti}</div></div>
+          <div class="m-stat"><div class="m-stat-lbl">Agencias</div><div class="m-stat-val">${k.totalAgencias}</div></div>
+        </div>
+        <div class="modal-toolbar">
+          <div class="chip-bar">
+            <button class="chip-btn ${tabInicial==='todos'?'active':''}" onclick="abrirModalEquipos('todos')">Todos (${k.totalEquipos} eq.)</button>
+            <button class="chip-btn ${tabInicial==='pcs'?'active':''}" onclick="abrirModalEquipos('pcs')">Solo PCs (${k.totalPcs})</button>
+            <button class="chip-btn ${tabInicial==='impresoras'?'active':''}" onclick="abrirModalEquipos('impresoras')">Con Impresora</button>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <input class="search-box" style="width:200px; padding:6px 10px;" placeholder="Filtrar en modal..." oninput="filtrarModalTabla(this.value)" />
+            <button class="btn-add" onclick="abrirModalForm()">+ Nuevo</button>
+          </div>
+        </div>
+        <div id="mdTablaCont">${construirTablaModalHTML(lista)}</div>
+      `;
+      abrirModalDetalle('💻', 'Inventario de Equipos', 'Desplázate verticalmente para ver todos los equipos · clic en BS o Nombre PC para copiar', html);
+    }
+
+    function abrirModalImpresoras(tipo = 'todas') {
+      ultimoModalCallback = () => abrirModalImpresoras(tipo);
+      const imp = DATA.kpis.desgloseImpresoras;
+      const lista = DATA.registros.filter(it => {
+        const a = analizarFilaJS(it);
+        if (tipo === 'laser') return a.laser;
+        if (tipo === 'olivetti') return a.olivetti;
+        if (tipo === 'zc300') return a.zc300;
+        if (tipo === 'evolis') return a.evolis;
+        return a.algunaImp;
+      });
+      window._mdListaActual = lista;
+
+      const html = `
+        <div class="modal-stats">
+          <div class="m-stat"><div class="m-stat-lbl">Total Impresoras</div><div class="m-stat-val">${imp.olivetti}</div></div>
+          <div class="m-stat"><div class="m-stat-lbl">Imp. Láser</div><div class="m-stat-val">${imp.laser}</div></div>
+          <div class="m-stat"><div class="m-stat-lbl">Olivetti</div><div class="m-stat-val">${imp.olivetti}</div></div>
+          <div class="m-stat"><div class="m-stat-lbl">ZC300 / Evolis</div><div class="m-stat-val">${imp.zc300} / ${imp.evolis}</div></div>
+        </div>
+        <div class="modal-toolbar">
+          <div class="chip-bar">
+            <button class="chip-btn ${tipo==='todas'?'active':''}" onclick="abrirModalImpresoras('todas')">Todas</button>
+            <button class="chip-btn ${tipo==='laser'?'active':''}" onclick="abrirModalImpresoras('laser')">Láser (${imp.laser})</button>
+            <button class="chip-btn ${tipo==='olivetti'?'active':''}" onclick="abrirModalImpresoras('olivetti')">Olivetti (${imp.olivetti})</button>
+            <button class="chip-btn ${tipo==='zc300'?'active':''}" onclick="abrirModalImpresoras('zc300')">ZC300 (${imp.zc300})</button>
+            <button class="chip-btn ${tipo==='evolis'?'active':''}" onclick="abrirModalImpresoras('evolis')">Evolis (${imp.evolis})</button>
+          </div>
+          <input class="search-box" style="width:200px; padding:6px 10px;" placeholder="Buscar impresora/agencia..." oninput="filtrarModalTabla(this.value)" />
+        </div>
+        <div id="mdTablaCont">${construirTablaModalHTML(lista)}</div>
+      `;
+      abrirModalDetalle('🖨️', 'Detalle de Impresoras', 'Desglose por tecnología y agencia', html);
+    }
+
+    function abrirModalAgencia(nombreAgencia) {
+      ultimoModalCallback = () => abrirModalAgencia(nombreAgencia);
+      const ag = DATA.porAgencia.find(a => a.agencia === nombreAgencia) || {
+        agencia: nombreAgencia, analista: '', registros: 0, pcs: 0, impresoras: 0, laser: 0, olivetti: 0, zc300: 0, evolis: 0, tcash: 0, totalEquipos: 0
+      };
+      const lista = DATA.registros.filter(it => it.values[0] === nombreAgencia);
+      window._mdListaActual = lista;
+
+      const html = `
+        <div class="modal-stats">
+          <div class="m-stat"><div class="m-stat-lbl">Registros</div><div class="m-stat-val">${ag.registros}</div></div>
+          <div class="m-stat"><div class="m-stat-lbl">PCs</div><div class="m-stat-val">${ag.pcs}</div></div>
+          <div class="m-stat"><div class="m-stat-lbl">Impresoras</div><div class="m-stat-val">${ag.olivetti}</div></div>
+          <div class="m-stat"><div class="m-stat-lbl">TCASH</div><div class="m-stat-val">${ag.tcash}</div></div>
+          <div class="m-stat"><div class="m-stat-lbl">Total Equipos</div><div class="m-stat-val">${ag.totalEquipos}</div></div>
+        </div>
+        <div class="modal-toolbar">
+          <span style="font-size:12px; color:var(--text-muted);">Láser: <b>${ag.laser}</b> · Olivetti: <b>${ag.olivetti}</b> · ZC300: <b>${ag.zc300}</b> · Evolis: <b>${ag.evolis}</b></span>
+          <div style="display:flex; gap:8px;">
+            <input class="search-box" style="width:180px; padding:6px 10px;" placeholder="Filtrar en agencia..." oninput="filtrarModalTabla(this.value)" />
+            <button class="btn-add" onclick="abrirModalForm(null, '${escAttr(nombreAgencia)}', '${escAttr(ag.analista)}')">+ Agregar aquí</button>
+          </div>
+        </div>
+        <div id="mdTablaCont">${construirTablaModalHTML(lista)}</div>
+      `;
+      const subHtml = `${badgeAnalista(ag.analista)} <span>Ficha completa de equipamiento y personal · clic en BS o Nombre PC para copiar</span>`;
+      abrirModalDetalle('🏢', nombreAgencia, subHtml, html);
+    }
+
+    function abrirModalAgenciasLista() {
+      ultimoModalCallback = () => abrirModalAgenciasLista();
+      const maxEq = Math.max(...DATA.porAgencia.map(a => a.totalEquipos), 1);
+      const html = `
+        <div class="modal-stats">
+          <div class="m-stat"><div class="m-stat-lbl">Total Agencias</div><div class="m-stat-val">${DATA.kpis.totalAgencias}</div></div>
+          <div class="m-stat"><div class="m-stat-lbl">Total Equipos</div><div class="m-stat-val">${DATA.kpis.totalEquipos}</div></div>
+          <div class="m-stat"><div class="m-stat-lbl">Dispositivos TCASH</div><div class="m-stat-val">${DATA.kpis.totalTcash}</div></div>
+        </div>
+        <div class="modal-table-wrap">
+          <table class="modal-table">
+            <colgroup>
+              <col style="width:38%"><col style="width:8%"><col style="width:8%">
+              <col style="width:8%"><col style="width:8%"><col style="width:30%">
+            </colgroup>
+            <thead><tr><th>Agencia (clic para abrir)</th><th>Reg.</th><th>PCs</th><th>Imp.</th><th>TCASH</th><th>Carga Equipos</th></tr></thead>
+            <tbody>
+              ${DATA.porAgencia.map(a => `
+                <tr onclick="abrirModalAgencia('${escAttr(a.agencia)}')">
+                  <td title="${escHtml(a.agencia)}">
+                    <b>${escHtml(a.agencia)}</b>
+                    <div class="analyst-sub">${badgeAnalista(a.analista)}</div>
+                  </td>
+                  <td>${a.registros}</td><td>${a.pcs}</td><td>${a.impresoras}</td><td>${a.tcash}</td>
+                  <td>
+                    <div class="prog-head" style="margin-bottom:2px;"><span>${a.totalEquipos} eq.</span></div>
+                    <div class="prog-track"><div class="prog-fill" style="width:${Math.round((a.totalEquipos/maxEq)*100)}%"></div></div>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+      abrirModalDetalle('🗺️', 'Directorio de Agencias', 'Haz clic en cualquier agencia para ver sus equipos e impresoras', html);
+    }
+
+    function abrirModalCargo(cargoCat) {
+      ultimoModalCallback = () => abrirModalCargo(cargoCat);
+      const lista = DATA.registros.filter(it => catCargoJS(it.values[3]) === cargoCat);
+      window._mdListaActual = lista;
+      const html = `
+        <div class="modal-toolbar">
+          <span class="badge-soft" style="font-size:12px;">${lista.length} registros en categoría "${escHtml(cargoCat)}"</span>
+          <input class="search-box" style="width:200px; padding:6px 10px;" placeholder="Filtrar..." oninput="filtrarModalTabla(this.value)" />
+        </div>
+        <div id="mdTablaCont">${construirTablaModalHTML(lista)}</div>
+      `;
+      abrirModalDetalle('👤', `Cargo: ${cargoCat}`, 'Personal y equipos asignados a este rol', html);
+    }
+
+    function abrirModalTcash() {
+      ultimoModalCallback = () => abrirModalTcash();
+      const lista = DATA.registros.filter(it => analizarFilaJS(it).tcash);
+      window._mdListaActual = lista;
+      const html = `
+        <div class="modal-toolbar">
+          <span class="badge-soft" style="font-size:12px;">${lista.length} dispositivos TCASH activos</span>
+          <input class="search-box" style="width:200px; padding:6px 10px;" placeholder="Filtrar..." oninput="filtrarModalTabla(this.value)" />
+        </div>
+        <div id="mdTablaCont">${construirTablaModalHTML(lista)}</div>
+      `;
+      abrirModalDetalle('💳', 'Dispositivos TCASH', 'Listado de puntos con TCASH registrado', html);
+    }
+
+    function abrirModalFichaRegistro(analista, rowNumber) {
+      const item = DATA.registros.find(x => x.analista === analista && x.rowNumber === rowNumber);
+      if (!item) return;
+      ultimoModalCallback = () => abrirModalFichaRegistro(analista, rowNumber);
+      const r = item.values;
+      const campos = [
+        ['Analista', item.analista], ['Agencia', r[0]], ['# Agencia', r[1]], ['BS', r[2]],
+        ['Cargo', r[3]], ['Empleado', r[4]], ['Nombre PC', r[5]], ['Serial PC', r[6]],
+        ['IP ZC300', r[9]], ['Imp. Láser', r[10]], ['Olivetti / Modelo', r[11]], ['Serial Olivetti', r[12]],
+        ['TCASH', r[13]], ['Evolis', r[14]], ['Estatus ESET', r[7]], ['Estatus WSUS', r[8]]
+      ];
+      const html = `
+        <div class="detail-grid">
+          ${campos.map(([lbl, val]) => {
+            const esCopiable = (lbl === 'BS' || lbl === 'Nombre PC') && val;
+            return `
+              <div class="detail-box ${esCopiable ? 'copiable' : ''}" ${esCopiable ? `title="Clic para copiar ${escHtml(lbl)}" onclick="copiarTexto(event, '${escAttr(val)}', '${escAttr(lbl)}')"` : ''}>
+                <div class="lbl"><span>${lbl}</span>${esCopiable ? '<span style="font-size:11px; opacity:0.8;">⧉</span>' : ''}</div>
+                <div class="val">${val ? escHtml(val) : '<span style="opacity:0.45">No registrado</span>'}</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <div style="display:flex; justify-content:space-between; margin-top:20px; gap:10px; flex-wrap:wrap;">
+          <button class="btn-outline" onclick="abrirModalAgencia('${escAttr(r[0])}')">🏢 Ver toda la agencia</button>
+          <div style="display:flex; gap:10px;">
+            <button class="action-btn del" style="padding:8px 16px; font-size:12px;" onclick="eliminarFila('${escAttr(item.analista)}', ${rowNumber})">Eliminar Fila</button>
+            <button class="btn-add" onclick="editarPorFila('${escAttr(item.analista)}', ${rowNumber})">✎ Editar Registro</button>
+          </div>
+        </div>
+      `;
+      const subHtml = `${badgeAnalista(item.analista)} <span>${escHtml(r[0])} · Fila ${rowNumber}</span>`;
+      abrirModalDetalle('💻', r[5] || r[4] || `Registro Fila ${rowNumber}`, subHtml, html);
+    }
+
+    function filtrarModalTabla(q) {
+      if (!window._mdListaActual) return;
+      document.getElementById('mdTablaCont').innerHTML = construirTablaModalHTML(window._mdListaActual, q);
+    }
+
+    function irVista(vista, el) {
+      document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+      if (el) el.classList.add('active');
+      ['graphs', 'agencias', 'table'].forEach(v => {
+        document.getElementById('view-' + v).classList.toggle('hidden', v !== vista);
+      });
+      const titulos = {
+        graphs: 'Dashboard Ejecutivo TI',
+        agencias: 'Equipos e Impresoras por Agencia',
+        table: 'Inventario General — Todos los Campos'
+      };
+      document.getElementById('pageTitle').textContent = titulos[vista];
+    }
+
+    function renderAgencias() {
+      document.getElementById('tbodyAgencias').innerHTML = DATA.porAgencia.map(a => `
+        <tr onclick="abrirModalAgencia('${escAttr(a.agencia)}')">
+          <td class="wrap" title="${escHtml(a.agencia)}">
+            <b>${escHtml(a.agencia)}</b>
+            <div class="analyst-sub">${badgeAnalista(a.analista)}</div>
+          </td>
+          <td>${a.registros}</td>
+          <td><span class="tag-chip">${a.pcs}</span></td>
+          <td><span class="tag-chip">${a.impresoras}</span></td>
+          <td>${a.laser}</td><td>${a.olivetti}</td><td>${a.zc300}</td><td>${a.evolis}</td><td>${a.tcash}</td>
+          <td><b>${a.totalEquipos}</b></td>
+        </tr>
+      `).join('');
+    }
+
+    function filtrarTabla() {
+      if (!DATA) return;
+      const q = normJS(document.getElementById('globalSearch').value);
+      const verOpcionales = document.getElementById('chkEsetWsus').checked;
+
+      if (q && document.getElementById('view-table').classList.contains('hidden')) {
+        irVista('table', document.querySelectorAll('.nav-item')[2]);
+      }
+
+      const widths = verOpcionales
+        ? ['14%','3%','5%','7%','10.5%','7%','7%','5.5%','6.5%','5.5%','6%','4%','4%','5%','5%','5%']
+        : ['15%','3.5%','5.5%','8%','12%','7.5%','7.5%','6.5%','7.5%','6%','6.5%','4.5%','4.5%','5.5%'];
+
+      document.getElementById('colgroupInv').innerHTML = widths.map(w => `<col style="width:${w}">`).join('');
+
+      document.getElementById('theadInv').innerHTML = `
+        <th title="Agencia">Agencia</th><th title="# Agencia">#</th><th title="BS">BS</th><th title="Cargo">Cargo</th><th title="Empleado">Empleado</th>
+        <th title="Nombre PC">Nombre PC</th><th title="Serial PC">Serial PC</th><th title="IP ZC300">ZC300</th><th title="Imp. Láser">Imp. Láser</th>
+        <th title="Olivetti">Olivetti</th><th title="Serial Olivetti">Ser. Oliv.</th><th title="TCASH">TCASH</th><th title="Evolis">Evolis</th>
+        ${verOpcionales ? '<th title="ESET">ESET</th><th title="WSUS">WSUS</th>' : ''}
+        <th title="Acciones">Acción</th>
+      `;
+
+      const lista = DATA.registros.filter(it => !q || normJS(it.analista + ' ' + it.values.join(' ')).includes(q));
+      document.getElementById('tableCount').textContent = `${lista.length} registros`;
+      const v = x => x ? `<span title="${escHtml(x)}">${escHtml(x)}</span>` : '<span style="opacity:0.4">—</span>';
+
+      document.getElementById('tbodyInv').innerHTML = lista.map(({ analista, rowNumber, values: r }) => `
+        <tr onclick="abrirModalFichaRegistro('${escAttr(analista)}', ${rowNumber})">
+          <td class="wrap" title="${escHtml(r[0])}">
+            ${escHtml(r[0])}
+            <div class="analyst-sub">${badgeAnalista(analista)}</div>
+          </td>
+          <td>${v(r[1])}</td>
+          <td>${renderCopiable(r[2], 'BS')}</td>
+          <td>${v(r[3])}</td>
+          <td class="wrap" title="${escHtml(r[4])}">${v(r[4])}</td>
+          <td>${renderCopiable(r[5], 'Nombre PC', true)}</td>
+          <td>${v(r[6])}</td>
+          <td>${v(r[9])}</td><td>${v(r[10])}</td><td>${v(r[11])}</td>
+          <td>${v(r[12])}</td><td>${v(r[13])}</td><td>${v(r[14])}</td>
+          ${verOpcionales ? `<td>${badge(r[7])}</td><td>${badge(r[8])}</td>` : ''}
+          <td onclick="event.stopPropagation()">
+            <div class="actions-cell">
+              <button class="action-btn" title="Editar" onclick="editarPorFila('${escAttr(analista)}', ${rowNumber})">✎</button>
+              <button class="action-btn del" title="Eliminar" onclick="eliminarFila('${escAttr(analista)}', ${rowNumber})">✕</button>
+            </div>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function badge(val) {
+      if (!val) return '<span style="opacity:0.4">—</span>';
+      const ok = ['activo', 'actualizado'].includes(val.toLowerCase());
+      return `<span class="${ok ? 'tag-ok' : 'tag-warn'}" title="${escHtml(val)}">${escHtml(val)}</span>`;
+    }
+
+    function sincronizarAnalistaDesdeAgencia() {
+      if (!DATA) return;
+      const agNombre = document.getElementById('fAgencia').value.trim();
+      const agData = DATA.porAgencia.find(a => a.agencia === agNombre);
+      if (agData && agData.analista) {
+        document.getElementById('fAnalista').value = agData.analista;
+      }
+    }
+
+    function abrirModalForm(item, agenciaPreseleccionada = '', analistaPreseleccionado = '') {
+      document.getElementById('frmEquipo').reset();
+      document.getElementById('fRowNumber').value = item ? item.rowNumber : '';
+      document.getElementById('fOriginalAnalista').value = item ? item.analista : '';
+      document.getElementById('modalFormTitle').textContent = item ? `Editar Registro (${item.analista} · Fila ${item.rowNumber})` : 'Nuevo Registro TI';
+
+      if (item) {
+        const r = item.values;
+        document.getElementById('fAgencia').value = r[0];
+        document.getElementById('fAnalista').value = item.analista;
+        document.getElementById('fNumAg').value = r[1];
+        document.getElementById('fBs').value = r[2];
+        document.getElementById('fCargo').value = r[3];
+        document.getElementById('fEmpleado').value = r[4];
+        document.getElementById('fNombrePc').value = r[5];
+        document.getElementById('fSerialPc').value = r[6];
+        document.getElementById('fEset').value = r[7];
+        document.getElementById('fWsus').value = r[8];
+        document.getElementById('fZc300').value = r[9];
+        document.getElementById('fLaser').value = r[10];
+        document.getElementById('fModOliv').value = r[11];
+        document.getElementById('fSerOliv').value = r[12];
+        document.getElementById('fTcash').value = r[13];
+        document.getElementById('fIpOcs').value = r[14];
+      } else if (agenciaPreseleccionada) {
+        document.getElementById('fAgencia').value = agenciaPreseleccionada;
+        const agData = DATA.porAgencia.find(a => a.agencia === agenciaPreseleccionada);
+        if (analistaPreseleccionado || (agData && agData.analista)) {
+          document.getElementById('fAnalista').value = analistaPreseleccionado || agData.analista;
+        }
+        const primeraFila = DATA.registros.find(it => it.values[0] === agenciaPreseleccionada);
+        if (primeraFila) {
+          document.getElementById('fNumAg').value = primeraFila.values[1];
+          document.getElementById('fBs').value = primeraFila.values[2];
+        }
+      }
+      document.getElementById('modalForm').classList.remove('hidden');
+    }
+
+    function cerrarModalForm() { document.getElementById('modalForm').classList.add('hidden'); }
+
+    function editarPorFila(analista, rowNumber) {
+      const item = DATA.registros.find(x => x.analista === analista && x.rowNumber === rowNumber);
+      if (item) {
+        cerrarModalDetalle();
+        abrirModalForm(item);
+      }
+    }
+
+    function eliminarFila(analista, rowNumber) {
+      if (!confirm(`¿Estás seguro de eliminar permanentemente la fila ${rowNumber} de ${analista}?`)) return;
+      setLoading(true);
+      google.script.run
+        .withSuccessHandler(res => {
+          DATA = res; 
+          renderTodo(); 
+          setLoading(false);
+          if (!document.getElementById('modalDetalle').classList.contains('hidden')) {
+            cerrarModalDetalle();
+          }
+        })
+        .withFailureHandler(err => { alert(err.message); setLoading(false); })
+        .apiEliminarRegistro(analista, rowNumber);
+    }
+
+    function guardarEquipo(e) {
+      e.preventDefault();
+      const form = {
+        rowNumber: document.getElementById('fRowNumber').value,
+        originalAnalista: document.getElementById('fOriginalAnalista').value,
+        analista: document.getElementById('fAnalista').value,
+        agencia: document.getElementById('fAgencia').value,
+        numAgencia: document.getElementById('fNumAg').value,
+        bs: document.getElementById('fBs').value,
+        cargo: document.getElementById('fCargo').value,
+        empleado: document.getElementById('fEmpleado').value,
+        nombrePc: document.getElementById('fNombrePc').value,
+        serialPc: document.getElementById('fSerialPc').value,
+        estatusEset: document.getElementById('fEset').value,
+        estatusWsus: document.getElementById('fWsus').value,
+        ipZc300: document.getElementById('fZc300').value,
+        impLaser: document.getElementById('fLaser').value,
+        modeloOlivetti: document.getElementById('fModOliv').value,
+        serialOlivetti: document.getElementById('fSerOliv').value,
+        tcash: document.getElementById('fTcash').value,
+        ipOcs: document.getElementById('fIpOcs').value
+      };
+
+      setLoading(true);
+      google.script.run
+        .withSuccessHandler(res => {
+          DATA = res; 
+          renderTodo(); 
+          setLoading(false);
+          cerrarModalForm();
+          if (!document.getElementById('modalDetalle').classList.contains('hidden') && ultimoModalCallback) {
+            ultimoModalCallback();
+          }
+        })
+        .withFailureHandler(err => { alert(err.message); setLoading(false); })
+        .apiGuardarRegistro(form);
+    }
+
+    function exportarCSV() {
+      if (!DATA || !DATA.registros) return;
+      const headers = ['Analista', 'Agencia', 'NumAgencia', 'BS', 'Cargo', 'Empleado', 'NombrePC', 'SerialPC', 'EstatusESET', 'EstatusWSUS', 'IP_ZC300', 'ImpLaser', 'Olivetti', 'SerialOlivetti', 'TCASH', 'Evolis'];
+      const rows = DATA.registros.map(it => [it.analista, ...it.values]);
+      let csvContent = "data:text/csv;charset=utf-8,\uFEFF" + headers.join(",") + "\n";
+      rows.forEach(row => {
+        csvContent += row.map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(",") + "\n";
+      });
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement("a");
+      link.setAttribute("href", encodedUri);
+      link.setAttribute("download", `Inventario_TI_${new Date().toISOString().slice(0,10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+  </script>
+</body>
+</html>
