@@ -1,0 +1,952 @@
+/**
+ * ============================================================================
+ * SISTEMA DE INVENTARIO TI — BACKEND (Equipos, Impresoras y Periféricos)
+ * Fuentes: "Paola Rondon", "Andri Carrero", "Richard Moncada"
+ * Vistas sincronizadas: "Buscador" y "Resumen ejecutivo"
+ * ============================================================================
+ */
+
+const APP_CONFIG = {
+  SPREADSHEET_ID: '1pTHgSDm-h25oQ9WjvFANxqR_WAMNV5eeJDWSMUFj0rE',
+
+  ANALYST_SHEETS: ['Paola Rondon', 'Andri Carrero', 'Richard Moncada'],
+
+  SHEETS: {
+    BUSCADOR: 'Buscador',
+    RESUMEN: 'Resumen ejecutivo'
+  },
+
+  IDX: {
+    AGENCIA: 0,
+    NUM_AG: 1,
+    BS: 2,
+    CARGO: 3,
+    EMPLEADO: 4,
+    NOMBRE_PC: 5,
+    SERIAL_PC: 6,
+    ESTATUS_ESET: 7,
+    ESTATUS_WSUS: 8,
+    IP_ZC300: 9,
+    IMP_LASER: 10,
+    OLIVETTI: 11,
+    SERIAL_OLIVETTI: 12,
+    TCASH: 13,
+    EVOLIS_IP: 14
+  },
+
+  ESTADOS_OK: ['activo', 'actualizado'],
+  ESTADOS_LISTA: ['Activo', 'Actualizado', 'Pendiente', 'Inactivo', 'N/A'],
+
+  PALETTE: {
+    DARK_NAVY: '#203459',
+    BANNER_BG: '#34517C',
+    HEADER_BG: '#E8F4FA',
+    WHITE: '#FFFFFF',
+    ZEBRA: '#F3F7FA',
+    OK_BG: '#C6EFCE',
+    DARK_TXT: '#000000'
+  }
+};
+
+/* ============================================================================
+ * 1. MENÚ, WEB APP Y TRIGGERS
+ * ============================================================================ */
+
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('🖥️ Inventario TI')
+    .addItem('📊 Abrir Dashboard Ejecutivo', 'abrirDashboard')
+    .addSeparator()
+    .addItem('🔄 Sincronizar Resumen y Buscador', 'sincronizarTodo')
+    .addItem('🤖 Probar Conexión IA (Dori)', 'probarConexionIAMenu')
+    .addToUi();
+}
+
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile('Dashboard')
+    .setTitle('Inventario Agencias — Equipos e Impresoras')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function abrirDashboard() {
+  const html = HtmlService.createHtmlOutputFromFile('Dashboard')
+    .setWidth(1340)
+    .setHeight(780);
+  SpreadsheetApp.getUi().showModalDialog(html, '🖥️ Dashboard Ejecutivo TI');
+}
+
+function onEdit(e) {
+  if (!e || !e.range) return;
+  const sheet = e.range.getSheet();
+  if (APP_CONFIG.ANALYST_SHEETS.includes(sheet.getName())) {
+    const col = e.range.getColumn();
+    const row = e.range.getRow();
+    // En las hojas de analistas, ESET es col G (7) y WSUS es col H (8)
+    if (row >= 5 && (col === 7 || col === 8)) {
+      const val = e.range.getValue();
+      const base = row % 2 === 0 ? APP_CONFIG.PALETTE.ZEBRA : APP_CONFIG.PALETTE.WHITE;
+      e.range.setBackground(esEstadoOk_(val) ? APP_CONFIG.PALETTE.OK_BG : base);
+    }
+  }
+}
+
+/* ============================================================================
+ * 2. UTILIDADES
+ * ============================================================================ */
+
+function obtenerSpreadsheet_() {
+  return SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(APP_CONFIG.SPREADSHEET_ID);
+}
+
+function norm_(v) {
+  if (v === null || v === undefined) return '';
+  return String(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+function safeStr_(v) {
+  if (v === null || v === undefined) return '';
+  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  return String(v).trim();
+}
+
+function esValorActivo_(v) {
+  const n = norm_(v);
+  return (
+    n !== '' &&
+    n !== 'no' &&
+    n !== 'n/a' &&
+    n !== '-' &&
+    n !== '0' &&
+    n !== 'x' &&
+    n !== 'xx' &&
+    n !== 'no posee' &&
+    n !== 'ninguno' &&
+    n !== 'ninguna'
+  );
+}
+
+function esEstadoOk_(v) {
+  return APP_CONFIG.ESTADOS_OK.includes(norm_(v));
+}
+
+/* ============================================================================
+ * 3. LECTURA Y PARSEO DE LAS HOJAS POR ANALISTA
+ * ============================================================================ */
+
+function leerFuenteDeDatos_() {
+  const ss = obtenerSpreadsheet_();
+  const items = [];
+  const agenciasMeta = new Map();
+
+  APP_CONFIG.ANALYST_SHEETS.forEach(sheetName => {
+    const sh = ss.getSheetByName(sheetName);
+    if (!sh) return;
+
+    const lastRow = sh.getLastRow();
+    if (lastRow < 3) return;
+
+    // Columnas A:N (1 a 14)
+    const matrix = sh.getRange(1, 1, lastRow, 14).getValues();
+    let currentAgency = null;
+
+    for (let i = 0; i < matrix.length; i++) {
+      const rowNum = i + 1;
+      if (rowNum < 3) continue;
+
+      const row = matrix[i].map(safeStr_);
+      const colA = row[0];
+      const nextColA = i + 1 < matrix.length ? safeStr_(matrix[i + 1][0]) : '';
+
+      // Banner de agencia
+      const esBanner = norm_(colA).startsWith('agencia ') || norm_(nextColA) === '# ag.';
+      if (esBanner && colA !== '' && norm_(colA) !== '# ag.') {
+        currentAgency = colA.replace(/\s*\(\d+\s*registros?\)\s*$/i, '').trim();
+        if (!agenciasMeta.has(currentAgency)) {
+          agenciasMeta.set(currentAgency, {
+            agencia: currentAgency,
+            analista: sheetName,
+            bannerRow: rowNum,
+            headerRow: rowNum + 1,
+            firstDataRow: rowNum + 2,
+            lastDataRow: rowNum + 1,
+            colOHeader: 'EVOLIS',
+            emptyRows: [],
+            sinEquiposRow: null,
+            count: 0,
+            rawRows: []
+          });
+        }
+        continue;
+      }
+
+      if (!currentAgency) continue;
+      const meta = agenciasMeta.get(currentAgency);
+
+      // Encabezado "# AG."
+      if (norm_(colA) === '# ag.') {
+        meta.headerRow = rowNum;
+        meta.firstDataRow = rowNum + 1;
+        meta.lastDataRow = Math.max(meta.lastDataRow, rowNum);
+        meta.colOHeader = row[13] || 'EVOLIS';
+        continue;
+      }
+
+      // Fila "Sin registros" / "Sin equipos..."
+      if (norm_(colA).startsWith('sin registros') || norm_(colA).startsWith('sin equipos')) {
+        meta.sinEquiposRow = rowNum;
+        meta.lastDataRow = rowNum;
+        continue;
+      }
+
+      // Fila completamente vacía fuera de bloque (separador antes de siguiente agencia)
+      const tieneAlgo = row.some(c => c !== '');
+      if (!tieneAlgo && (i + 1 >= matrix.length || norm_(nextColA).startsWith('agencia '))) {
+        continue;
+      }
+
+      // Filas sin datos útiles en B:N (ej. solo número de agencia prellenado)
+      const tieneDatosEnB_N = row.slice(1).some(c => c !== '');
+      if (!tieneDatosEnB_N) {
+        if (colA !== '' || (i + 1 < matrix.length && !norm_(nextColA).startsWith('agencia '))) {
+          meta.emptyRows.push(rowNum);
+          if (colA !== '') meta.lastDataRow = rowNum;
+        }
+        continue;
+      }
+
+      meta.count++;
+      meta.lastDataRow = rowNum;
+      meta.rawRows.push(rowNum);
+
+      items.push({
+        id: `${sheetName}::${rowNum}`,
+        analista: sheetName,
+        rowNumber: rowNum,
+        colOHeader: meta.colOHeader,
+        values: [currentAgency, ...row] // 15 elementos (0: Agencia, 1..14: Cols A..N)
+      });
+    }
+  });
+
+  return {
+    items,
+    agenciasMeta,
+    agenciasLista: Array.from(agenciasMeta.keys())
+  };
+}
+
+function analizarActivosFila_(r, colOHeader) {
+  const idx = APP_CONFIG.IDX;
+  const tienePc = esValorActivo_(r[idx.NOMBRE_PC]) || esValorActivo_(r[idx.SERIAL_PC]);
+  const laser = esValorActivo_(r[idx.IMP_LASER]) ? 1 : 0;
+  const olivetti = (esValorActivo_(r[idx.OLIVETTI]) || esValorActivo_(r[idx.SERIAL_OLIVETTI])) ? 1 : 0;
+  const zc300 = esValorActivo_(r[idx.IP_ZC300]) ? 1 : 0;
+
+  const valO = r[idx.EVOLIS_IP];
+  const esIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(valO);
+  const evolis = (
+    esValorActivo_(valO) &&
+    !esIp &&
+    (norm_(colOHeader).includes('evolis') || norm_(valO) === 'si' || norm_(valO).includes('evolis'))
+  ) ? 1 : 0;
+
+  const tcash = esValorActivo_(r[idx.TCASH]) ? 1 : 0;
+  const impresoras = laser + olivetti + zc300 + evolis;
+
+  return { pc: tienePc ? 1 : 0, impresoras, laser, olivetti, zc300, evolis, tcash };
+}
+
+/* ============================================================================
+ * 4. SINCRONIZACIÓN DE BANNERS, "Resumen ejecutivo" Y "Buscador"
+ * ============================================================================ */
+
+function sincronizarTodo() {
+  const ss = obtenerSpreadsheet_();
+  const { items, agenciasMeta } = leerFuenteDeDatos_();
+
+  // 1. Actualizar contadores en los banners de cada hoja de analista
+  agenciasMeta.forEach(meta => {
+    const sh = ss.getSheetByName(meta.analista);
+    if (sh) {
+      sh.getRange(meta.bannerRow, 1).setValue(`${meta.agencia}  (${meta.count} registros)`);
+    }
+  });
+
+  // 2. Actualizar "Resumen ejecutivo" respetando la estructura de doble tabla (Analistas + Agencias)
+  const resumenSh = ss.getSheetByName(APP_CONFIG.SHEETS.RESUMEN);
+  if (resumenSh) {
+    actualizarResumenEjecutivo_(resumenSh, agenciasMeta);
+  }
+
+  // 3. Actualizar "Buscador" con fórmulas hacia las 3 hojas
+  const buscadorSh = ss.getSheetByName(APP_CONFIG.SHEETS.BUSCADOR);
+  if (buscadorSh) {
+    actualizarBuscador_(buscadorSh, items, agenciasMeta);
+  }
+}
+
+function actualizarResumenEjecutivo_(sh, agenciasMeta) {
+  const agList = Array.from(agenciasMeta.values());
+  const analysts = APP_CONFIG.ANALYST_SHEETS;
+  const analystCount = analysts.length;
+
+  const summaryStart = 4;
+  const summaryEnd = summaryStart + analystCount - 1;
+  const totalRow = summaryEnd + 1;
+  const noteRow = totalRow + 1;
+  const detailHeaderRow = noteRow + 2;
+  const detailStart = detailHeaderRow + 1;
+  const detailEnd = agList.length > 0 ? detailStart + agList.length - 1 : detailStart;
+
+  const prevLast = Math.max(sh.getLastRow(), detailStart);
+  if (prevLast >= summaryStart) {
+    sh.getRange(summaryStart, 1, prevLast - summaryStart + 1, 10).clearContent().clearFormat();
+  }
+
+  // Tabla superior: Resumen por Analista
+  const sumRows = [];
+  const sumBgs = [];
+  const sumFmts = [];
+
+  analysts.forEach(an => {
+    const r = summaryStart + sumRows.length;
+    sumRows.push([
+      an,
+      `=COUNTIF($A$${detailStart}:$A$${detailEnd},A${r})`,
+      `=SUMIF($A$${detailStart}:$A$${detailEnd},A${r},$C$${detailStart}:$C$${detailEnd})`,
+      `=SUMIF($A$${detailStart}:$A$${detailEnd},A${r},$D$${detailStart}:$D$${detailEnd})`,
+      `=SUMIF($A$${detailStart}:$A$${detailEnd},A${r},$E$${detailStart}:$E$${detailEnd})`,
+      `=SUMIF($A$${detailStart}:$A$${detailEnd},A${r},$F$${detailStart}:$F$${detailEnd})`,
+      `=SUMIF($A$${detailStart}:$A$${detailEnd},A${r},$G$${detailStart}:$G$${detailEnd})`,
+      `=SUMIF($A$${detailStart}:$A$${detailEnd},A${r},$H$${detailStart}:$H$${detailEnd})`,
+      `=IFERROR(E${r}/D${r},0)`,
+      `=IFERROR(F${r}/D${r},0)`
+    ]);
+    sumBgs.push(new Array(10).fill(APP_CONFIG.PALETTE.WHITE));
+    sumFmts.push(['@', '#,##0', '#,##0', '#,##0', '#,##0', '#,##0', '#,##0', '#,##0', '0.0%', '0.0%']);
+  });
+
+  sumRows.push([
+    'TOTAL GENERAL',
+    `=SUM(B${summaryStart}:B${summaryEnd})`,
+    `=SUM(C${summaryStart}:C${summaryEnd})`,
+    `=SUM(D${summaryStart}:D${summaryEnd})`,
+    `=SUM(E${summaryStart}:E${summaryEnd})`,
+    `=SUM(F${summaryStart}:F${summaryEnd})`,
+    `=SUM(G${summaryStart}:G${summaryEnd})`,
+    `=SUM(H${summaryStart}:H${summaryEnd})`,
+    `=IFERROR(E${totalRow}/D${totalRow},0)`,
+    `=IFERROR(F${totalRow}/D${totalRow},0)`
+  ]);
+  sumBgs.push(new Array(10).fill(APP_CONFIG.PALETTE.HEADER_BG));
+  sumFmts.push(['@', '#,##0', '#,##0', '#,##0', '#,##0', '#,##0', '#,##0', '#,##0', '0.0%', '0.0%']);
+
+  sh.getRange(summaryStart, 1, sumRows.length, 10)
+    .setValues(sumRows)
+    .setBackgrounds(sumBgs)
+    .setNumberFormats(sumFmts);
+  sh.getRange(totalRow, 1, 1, 10).setFontWeight('bold');
+
+  // Nota informativa
+  sh.getRange(noteRow, 1, 1, 10).merge()
+    .setValue('Sin confirmar incluye estados vacíos o distintos de Activo/Actualizado; no implica falla. Cobertura sobre PCs con nombre.')
+    .setFontStyle('italic')
+    .setFontSize(9);
+
+  // Encabezado tabla inferior
+  const headers = ['Analista', 'Agencia', 'Registros', 'PC registradas', 'ESET al día', 'WSUS al día', 'ESET sin confirmar', 'WSUS sin confirmar', 'Cobertura ESET', 'Cobertura WSUS'];
+  sh.getRange(detailHeaderRow, 1, 1, 10)
+    .setValues([headers])
+    .setBackground(APP_CONFIG.PALETTE.HEADER_BG)
+    .setFontWeight('bold');
+
+  if (agList.length === 0) return;
+
+  // Filas de detalle por agencia
+  const detRows = [];
+  const detBgs = [];
+  const detFmts = [];
+
+  agList.forEach((meta, idx) => {
+    const r = detailStart + idx;
+    const shRef = `'${meta.analista.replace(/'/g, "''")}'`;
+    const s = meta.firstDataRow;
+    const e = meta.lastDataRow;
+
+    if (meta.count === 0 || e < s) {
+      detRows.push([
+        meta.analista, meta.agencia,
+        '=0', '=0', '=0', '=0',
+        `=D${r}-E${r}`, `=D${r}-F${r}`,
+        `=IFERROR(E${r}/D${r},0)`, `=IFERROR(F${r}/D${r},0)`
+      ]);
+    } else {
+      detRows.push([
+        meta.analista, meta.agencia,
+        `=MAX(COUNTA(${shRef}!A${s}:A${e}),COUNTA(${shRef}!E${s}:E${e}))`,
+        `=COUNTA(${shRef}!E${s}:E${e})`,
+        `=COUNTIFS(${shRef}!E${s}:E${e},"<>",${shRef}!G${s}:G${e},"Activo")+COUNTIFS(${shRef}!E${s}:E${e},"<>",${shRef}!G${s}:G${e},"Actualizado")`,
+        `=COUNTIFS(${shRef}!E${s}:E${e},"<>",${shRef}!H${s}:H${e},"Activo")+COUNTIFS(${shRef}!E${s}:E${e},"<>",${shRef}!H${s}:H${e},"Actualizado")`,
+        `=D${r}-E${r}`,
+        `=D${r}-F${r}`,
+        `=IFERROR(E${r}/D${r},0)`,
+        `=IFERROR(F${r}/D${r},0)`
+      ]);
+    }
+
+    detBgs.push(new Array(10).fill(idx % 2 === 0 ? APP_CONFIG.PALETTE.ZEBRA : APP_CONFIG.PALETTE.WHITE));
+    detFmts.push(['@', '@', '#,##0', '#,##0', '#,##0', '#,##0', '#,##0', '#,##0', '0.0%', '0.0%']);
+  });
+
+  sh.getRange(detailStart, 1, detRows.length, 10)
+    .setValues(detRows)
+    .setBackgrounds(detBgs)
+    .setNumberFormats(detFmts);
+}
+
+function actualizarBuscador_(sh, items, agenciasMeta) {
+  const startRow = 7;
+  const prevLast = Math.max(sh.getLastRow(), startRow);
+  sh.getRange(startRow, 1, prevLast - startRow + 1, 17).clearContent();
+
+  // Agrupar filas por agencia para incluir también agencias sin registros
+  const itemsPorAg = new Map();
+  items.forEach(it => {
+    const ag = it.values[0];
+    if (!itemsPorAg.has(ag)) itemsPorAg.set(ag, []);
+    itemsPorAg.get(ag).push(it);
+  });
+
+  const colsLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N'];
+  const rows = [];
+
+  agenciasMeta.forEach(meta => {
+    const agItems = itemsPorAg.get(meta.agencia) || [];
+    if (agItems.length === 0) {
+      const r = startRow + rows.length;
+      const rowArr = [meta.analista, meta.agencia];
+      for (let c = 0; c < 14; c++) rowArr.push('=""');
+      rowArr.push(`=IF($B$3="","Sí",IF(ISNUMBER(SEARCH($B$3,A${r}&" "&B${r}&" "&C${r}&" "&D${r}&" "&E${r}&" "&F${r}&" "&G${r}&" "&H${r}&" "&I${r}&" "&J${r}&" "&K${r}&" "&L${r}&" "&M${r}&" "&N${r}&" "&O${r}&" "&P${r})),"Sí","No"))`);
+      rows.push(rowArr);
+    } else {
+      agItems.forEach(it => {
+        const r = startRow + rows.length;
+        const shRef = `'${it.analista.replace(/'/g, "''")}'`;
+        const rowArr = [it.analista, meta.agencia];
+        colsLetters.forEach(colL => {
+          rowArr.push(`=IF(${shRef}!${colL}${it.rowNumber}="","",${shRef}!${colL}${it.rowNumber})`);
+        });
+        rowArr.push(`=IF($B$3="","Sí",IF(ISNUMBER(SEARCH($B$3,A${r}&" "&B${r}&" "&C${r}&" "&D${r}&" "&E${r}&" "&F${r}&" "&G${r}&" "&H${r}&" "&I${r}&" "&J${r}&" "&K${r}&" "&L${r}&" "&M${r}&" "&N${r}&" "&O${r}&" "&P${r})),"Sí","No"))`);
+        rows.push(rowArr);
+      });
+    }
+  });
+
+  if (rows.length > 0) {
+    sh.getRange(startRow, 1, rows.length, 17).setValues(rows);
+  }
+}
+
+/* ============================================================================
+ * 5. API PARA EL DASHBOARD HTML
+ * ============================================================================ */
+
+function apiObtenerEstadoCompleto() {
+  const { items, agenciasMeta, agenciasLista } = leerFuenteDeDatos_();
+  const idx = APP_CONFIG.IDX;
+
+  let totalPcs = 0, totalImpresoras = 0;
+  let totalLaser = 0, totalOlivetti = 0, totalZc300 = 0, totalEvolis = 0, totalTcash = 0;
+  let totalEsetOk = 0, totalWsusOk = 0;
+
+  const agMap = new Map();
+  agenciasLista.forEach(ag => {
+    const meta = agenciasMeta.get(ag);
+    agMap.set(ag, {
+      agencia: ag,
+      analista: meta ? meta.analista : '',
+      registros: 0, pcs: 0, impresoras: 0,
+      laser: 0, olivetti: 0, zc300: 0, evolis: 0, tcash: 0, totalEquipos: 0
+    });
+  });
+
+  const cargosMap = new Map();
+  const serialSet = new Map();
+  const alertas = [];
+
+  items.forEach(({ analista, rowNumber, colOHeader, values: r }) => {
+    const ag = r[idx.AGENCIA] || 'Sin Agencia';
+    if (!agMap.has(ag)) {
+      agMap.set(ag, {
+        agencia: ag,
+        analista: analista || '',
+        registros: 0, pcs: 0, impresoras: 0,
+        laser: 0, olivetti: 0, zc300: 0, evolis: 0, tcash: 0, totalEquipos: 0
+      });
+    }
+
+    const agObj = agMap.get(ag);
+    const act = analizarActivosFila_(r, colOHeader);
+
+    agObj.registros++;
+    agObj.pcs += act.pc;
+
+    // Periféricos individuales: se cuentan por cada equipo que los posea
+    agObj.olivetti += act.olivetti;
+    agObj.zc300 += act.zc300;
+    agObj.evolis += act.evolis;
+    agObj.tcash += act.tcash;
+
+    // Impresora láser compartida: se cuenta máximo 1 vez por agencia
+    if (act.laser && agObj.laser === 0) {
+      agObj.laser = 1;
+    }
+
+    const impIndividuales = act.olivetti + act.zc300 + act.evolis;
+    agObj.impresoras += impIndividuales;
+    agObj.totalEquipos += (act.pc + impIndividuales);
+
+    totalPcs += act.pc;
+    totalImpresoras += impIndividuales;
+    totalOlivetti += act.olivetti;
+    totalZc300 += act.zc300;
+    totalEvolis += act.evolis;
+    totalTcash += act.tcash;
+
+    if (esEstadoOk_(r[idx.ESTATUS_ESET])) totalEsetOk++;
+    if (esEstadoOk_(r[idx.ESTATUS_WSUS])) totalWsusOk++;
+
+    // Auditoría de datos obligatorios
+    if (act.pc && !esValorActivo_(r[idx.SERIAL_PC])) {
+      alertas.push({ tipo: 'PC sin Serial', detalle: `${r[idx.NOMBRE_PC] || 'PC'} — ${ag}`, rowNumber, analista });
+    }
+    if (!act.pc && (esValorActivo_(r[idx.EMPLEADO]) || esValorActivo_(r[idx.CARGO]))) {
+      alertas.push({ tipo: 'Puesto sin PC asignada', detalle: `${r[idx.EMPLEADO] || r[idx.CARGO]} — ${ag}`, rowNumber, analista });
+    }
+    if (esValorActivo_(r[idx.SERIAL_PC])) {
+      const sKey = norm_(r[idx.SERIAL_PC]);
+      if (serialSet.has(sKey)) {
+        const prev = serialSet.get(sKey);
+        alertas.push({
+          tipo: 'Serial PC Duplicado',
+          detalle: `${r[idx.SERIAL_PC]} (${prev.analista} F${prev.rowNumber} y ${analista} F${rowNumber})`,
+          rowNumber,
+          analista
+        });
+      } else {
+        serialSet.set(sKey, { analista, rowNumber });
+      }
+    }
+
+    // Cargos
+    const cNorm = norm_(r[idx.CARGO]);
+    let cat = 'Otros';
+    if (cNorm.includes('geren')) cat = 'Gerencia';
+    else if (cNorm.includes('contad')) cat = 'Contador';
+    else if (cNorm.includes('ejecutiv')) cat = 'Ejecutivo';
+    else if (cNorm.includes('caja') || cNorm.includes('taquilla')) cat = 'Caja / Taquilla';
+    else if (cNorm.includes('vp') || cNorm.includes('espec')) cat = 'Especialista / VP';
+    cargosMap.set(cat, (cargosMap.get(cat) || 0) + 1);
+  });
+
+  // Sumar 1 láser por cada agencia que tenga impresora láser
+  agMap.forEach(agObj => {
+    if (agObj.laser > 0) {
+      agObj.impresoras += agObj.laser;
+      agObj.totalEquipos += agObj.laser;
+      totalLaser += agObj.laser;
+      totalImpresoras += agObj.laser;
+    }
+  });
+
+  const totalEquipos = totalPcs + totalImpresoras;
+
+  const porAgencia = Array.from(agMap.values()).map(a => ({
+    ...a,
+    nombreCorto: a.agencia.replace(/^Agencia\s+\d+\s*-\s*/i, '').replace(/\s*\(.*?\)\s*/g, '').trim(),
+    pctEquipos: totalEquipos ? Math.round((a.totalEquipos / totalEquipos) * 100) : 0
+  }));
+
+  const porCargo = Array.from(cargosMap.entries())
+    .map(([cargo, total]) => ({ cargo, total }))
+    .sort((a, b) => b.total - a.total);
+
+  return {
+    actualizado: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm'),
+    analistasLista: APP_CONFIG.ANALYST_SHEETS,
+    agenciasLista,
+    estadosLista: APP_CONFIG.ESTADOS_LISTA,
+    kpis: {
+      totalAgencias: agMap.size,
+      totalRegistros: items.length,
+      totalEquipos,
+      totalPcs,
+      totalImpresoras,
+      totalTcash,
+      totalEsetOk,
+      totalWsusOk,
+      desgloseImpresoras: {
+        laser: totalLaser,
+        olivetti: totalOlivetti,
+        zc300: totalZc300,
+        evolis: totalEvolis
+      }
+    },
+    porAgencia,
+    porCargo,
+    alertas,
+    registros: items
+  };
+}
+
+function apiGuardarRegistro(form) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const ss = obtenerSpreadsheet_();
+    const { items, agenciasMeta } = leerFuenteDeDatos_();
+    const idx = APP_CONFIG.IDX;
+
+    const rowNum = form.rowNumber ? Number(form.rowNumber) : null;
+    const origAnalista = safeStr_(form.originalAnalista);
+    const agNombre = safeStr_(form.agencia);
+    const metaExistente = agenciasMeta.get(agNombre);
+
+    // Determinar hoja destino: si la agencia ya existe, va a la hoja de su analista
+    let targetAnalista = metaExistente ? metaExistente.analista : safeStr_(form.analista);
+    if (!APP_CONFIG.ANALYST_SHEETS.includes(targetAnalista)) {
+      targetAnalista = APP_CONFIG.ANALYST_SHEETS[0];
+    }
+
+    const serialNuevo = norm_(form.serialPc);
+    if (serialNuevo) {
+      const dup = items.find(it =>
+        !(rowNum && it.analista === origAnalista && it.rowNumber === rowNum) &&
+        norm_(it.values[idx.SERIAL_PC]) === serialNuevo
+      );
+      if (dup) {
+        throw new Error(`El Serial PC "${form.serialPc}" ya está registrado en ${dup.analista} (fila ${dup.rowNumber}).`);
+      }
+    }
+
+    const fila14 = [
+      safeStr_(form.numAgencia),
+      safeStr_(form.bs),
+      safeStr_(form.cargo),
+      safeStr_(form.empleado),
+      safeStr_(form.nombrePc),
+      safeStr_(form.serialPc).toUpperCase(),
+      safeStr_(form.estatusEset),
+      safeStr_(form.estatusWsus),
+      safeStr_(form.ipZc300),
+      safeStr_(form.impLaser),
+      safeStr_(form.modeloOlivetti),
+      safeStr_(form.serialOlivetti),
+      safeStr_(form.tcash),
+      safeStr_(form.ipOcs)
+    ];
+
+    const sh = ss.getSheetByName(targetAnalista);
+    if (!sh) throw new Error(`No se encontró la hoja "${targetAnalista}".`);
+
+    // Si estaba editando y cambió de analista/hoja, eliminar la fila original
+    const cambiaDeHoja = rowNum && origAnalista && origAnalista !== targetAnalista;
+    if (cambiaDeHoja) {
+      const origSh = ss.getSheetByName(origAnalista);
+      if (origSh && rowNum >= 5 && rowNum <= origSh.getLastRow()) {
+        origSh.deleteRow(rowNum);
+      }
+    }
+
+    let targetRow;
+    if (rowNum && !cambiaDeHoja) {
+      targetRow = rowNum;
+      sh.getRange(targetRow, 1, 1, 14).setValues([fila14]);
+    } else {
+      // Recalcular meta si se eliminó fila arriba
+      const metaActual = cambiaDeHoja ? leerFuenteDeDatos_().agenciasMeta.get(agNombre) : metaExistente;
+      if (metaActual) {
+        if (metaActual.sinEquiposRow) {
+          targetRow = metaActual.sinEquiposRow;
+          sh.getRange(targetRow, 1, 1, 14).breakApart();
+        } else if (metaActual.emptyRows.length > 0) {
+          targetRow = metaActual.emptyRows[0];
+        } else {
+          sh.insertRowAfter(metaActual.lastDataRow);
+          targetRow = metaActual.lastDataRow + 1;
+        }
+        sh.getRange(targetRow, 1, 1, 14).setValues([fila14]);
+      } else {
+        const startNew = Math.max(sh.getLastRow() + 2, 3);
+        sh.getRange(startNew, 1).setValue(`${agNombre}  (1 registros)`);
+        sh.getRange(startNew, 1, 1, 14)
+          .merge()
+          .setBackground(APP_CONFIG.PALETTE.BANNER_BG)
+          .setFontColor('#FFFFFF')
+          .setFontWeight('bold');
+        const headers = ['# AG.', 'BS', 'CARGO', 'EMPLEADO', 'NOMBRE PC', 'SERIAL PC', 'ESTATUS ESET', 'ESTATUS WSUS', 'IP ZC300', 'IMP. LÁSER', 'OLIVETTI', 'SERIAL OLIVETTI', 'TCASH', 'EVOLIS'];
+        sh.getRange(startNew + 1, 1, 1, 14)
+          .setValues([headers])
+          .setBackground(APP_CONFIG.PALETTE.HEADER_BG)
+          .setFontWeight('bold');
+        targetRow = startNew + 2;
+        sh.getRange(targetRow, 1, 1, 14).setValues([fila14]);
+      }
+    }
+
+    const base = targetRow % 2 === 0 ? APP_CONFIG.PALETTE.ZEBRA : APP_CONFIG.PALETTE.WHITE;
+    sh.getRange(targetRow, 1, 1, 14)
+      .setBackground(base)
+      .setFontColor(APP_CONFIG.PALETTE.DARK_TXT)
+      .setFontWeight('normal');
+    if (esEstadoOk_(fila14[6])) sh.getRange(targetRow, 7).setBackground(APP_CONFIG.PALETTE.OK_BG);
+    if (esEstadoOk_(fila14[7])) sh.getRange(targetRow, 8).setBackground(APP_CONFIG.PALETTE.OK_BG);
+
+    sincronizarTodo();
+    return apiObtenerEstadoCompleto();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function apiEliminarRegistro(analista, rowNumber) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const ss = obtenerSpreadsheet_();
+    const sheetName = safeStr_(analista);
+    if (!APP_CONFIG.ANALYST_SHEETS.includes(sheetName)) {
+      throw new Error('Hoja de analista inválida.');
+    }
+    const sh = ss.getSheetByName(sheetName);
+    const r = Number(rowNumber);
+    if (!sh || !r || r < 5 || r > sh.getLastRow()) {
+      throw new Error('Fila inválida para eliminar.');
+    }
+    sh.deleteRow(r);
+    sincronizarTodo();
+    return apiObtenerEstadoCompleto();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function apiSincronizarHojas() {
+  sincronizarTodo();
+  return apiObtenerEstadoCompleto();
+}
+
+/* ============================================================================
+ * 6. CHATBOT DEEPSEEK MULTI-TURNO EN VIVO (Propiedad: DEEPSEEK_API_KEY)
+ * ============================================================================ */
+
+const DEEPSEEK_CONFIG = {
+  ENDPOINT: 'https://api.deepseek.com/chat/completions',
+  MODEL_CHAT: 'deepseek-chat',
+  MODEL_REASONER: 'deepseek-reasoner'
+};
+
+function obtenerConfigDeepSeek_() {
+  const props = PropertiesService.getScriptProperties();
+  const apiKey = String(props.getProperty('DEEPSEEK_API_KEY') || '').trim();
+  if (!apiKey) {
+    throw new Error('Falta configurar DEEPSEEK_API_KEY en Configuración del proyecto -> Propiedades del script.');
+  }
+  if (!apiKey.startsWith('sk-')) {
+    throw new Error('La DEEPSEEK_API_KEY debe empezar con "sk-". Revisa el valor configurado.');
+  }
+  return apiKey;
+}
+
+function apiDiagnosticoDeepSeek() {
+  const apiKey = obtenerConfigDeepSeek_();
+  const resp = UrlFetchApp.fetch(DEEPSEEK_CONFIG.ENDPOINT, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { 'Authorization': 'Bearer ' + apiKey },
+    payload: JSON.stringify({
+      model: DEEPSEEK_CONFIG.MODEL_CHAT,
+      messages: [{ role: 'user', content: 'Responde únicamente: OK' }],
+      temperature: 0,
+      max_tokens: 10,
+      stream: false
+    }),
+    muteHttpExceptions: true
+  });
+
+  const code = resp.getResponseCode();
+  const raw = resp.getContentText() || '';
+  let json = null;
+  try { json = JSON.parse(raw); } catch (e) {}
+
+  if (code < 400 && json && json.choices && json.choices[0]) {
+    return {
+      ok: true,
+      model: json.model || DEEPSEEK_CONFIG.MODEL_CHAT,
+      mensaje: `Conexión exitosa con DeepSeek usando el modelo "${json.model || DEEPSEEK_CONFIG.MODEL_CHAT}".`
+    };
+  }
+
+  if (code === 401 || code === 403) {
+    throw new Error('API Key de DeepSeek inválida o sin permisos. Revisa DEEPSEEK_API_KEY.');
+  }
+
+  const errMsg = (json && json.error && json.error.message) || raw.substring(0, 200) || `HTTP ${code}`;
+  throw new Error('Diagnóstico fallido: ' + errMsg);
+}
+
+function probarConexionIAMenu() {
+  const ui = SpreadsheetApp.getUi();
+  try {
+    const res = apiDiagnosticoDeepSeek();
+    ui.alert('✅ Asistente Dori Listo', res.mensaje, ui.ButtonSet.OK);
+  } catch (err) {
+    ui.alert('❌ Error de Conexión IA', err.message, ui.ButtonSet.OK);
+  }
+}
+
+function sanitizarHistorialDeepSeek_(historial, mensajeActual) {
+  const raw = Array.isArray(historial) ? historial.slice(-16) : [];
+  const clean = [];
+
+  raw.forEach(function (h) {
+    const txt = h && h.text ? String(h.text).trim() : '';
+    if (!txt) return;
+    const role = (h.role === 'model' || h.role === 'assistant') ? 'assistant' : 'user';
+    if (clean.length === 0 && role === 'assistant') return;
+    const prev = clean[clean.length - 1];
+    if (prev && prev.role === role) {
+      prev.content += '\n' + txt;
+    } else {
+      clean.push({ role: role, content: txt });
+    }
+  });
+
+  if (clean.length > 0 && clean[clean.length - 1].role === 'user') {
+    clean[clean.length - 1].content += '\n' + mensajeActual;
+  } else {
+    clean.push({ role: 'user', content: mensajeActual });
+  }
+
+  return clean;
+}
+
+function apiConsultarChatbotDeepSeek(payload) {
+  const apiKey = obtenerConfigDeepSeek_();
+  const mensaje = payload && payload.message ? String(payload.message).trim() : '';
+  const historial = payload && Array.isArray(payload.history) ? payload.history : [];
+  const rol = payload && payload.roleId ? String(payload.roleId) : 'analista';
+
+  if (!mensaje) throw new Error('El mensaje no puede estar vacío.');
+
+  const estado = apiObtenerEstadoCompleto();
+  const k = estado.kpis;
+  const imp = k.desgloseImpresoras;
+
+  const resumen = [
+    `INVENTARIO EN VIVO (${estado.actualizado}):`,
+    `Analistas: ${estado.analistasLista.join(', ')}`,
+    `Agencias: ${k.totalAgencias} | Registros: ${k.totalRegistros}`,
+    `Total Equipos: ${k.totalEquipos} (${k.totalPcs} PCs, ${k.totalImpresoras} Impresoras)`,
+    `Impresoras -> Láser: ${imp.laser}, Olivetti: ${imp.olivetti}, ZC300: ${imp.zc300}, Evolis: ${imp.evolis} | TCASH: ${k.totalTcash}`,
+    `Alertas de Auditoría (${estado.alertas.length}): ${JSON.stringify(estado.alertas.slice(0, 40))}`
+  ].join('\n');
+
+  const agenciasResumen = estado.porAgencia.map(a =>
+    `[${a.analista}] ${a.agencia}: Reg=${a.registros}, PCs=${a.pcs}, Imp=${a.impresoras} (Láser=${a.laser}, Oliv=${a.olivetti}, ZC300=${a.zc300}, Evolis=${a.evolis}), TCASH=${a.tcash}`
+  ).join('\n');
+
+  const tokens = norm_(mensaje).split(/\s+/).filter(t => t.length >= 3);
+  let registrosOrdenados = estado.registros.slice();
+  if (tokens.length > 0 && registrosOrdenados.length > 350) {
+    registrosOrdenados.sort((a, b) => {
+      const ta = norm_(a.analista + ' ' + a.values.join(' '));
+      const tb = norm_(b.analista + ' ' + b.values.join(' '));
+      const sa = tokens.reduce((acc, t) => acc + (ta.includes(t) ? 1 : 0), 0);
+      const sb = tokens.reduce((acc, t) => acc + (tb.includes(t) ? 1 : 0), 0);
+      return sb - sa;
+    });
+  }
+
+  const registrosTxt = registrosOrdenados.slice(0, 350).map(it => {
+    const r = it.values;
+    return `${it.analista}|F${it.rowNumber}|${r[0]}|#${r[1]}|BS:${r[2]}|${r[3]}|${r[4]}|PC:${r[5]}(${r[6]})|ESET:${r[7]}|WSUS:${r[8]}|ZC300:${r[9]}|Lás:${r[10]}|Oliv:${r[11]}(${r[12]})|TCASH:${r[13]}|Ev:${r[14]}`;
+  }).join('\n');
+
+  const instruccionesPorRol = {
+    analista: 'Eres Asistente Dori, Analista Senior de Inventario TI. Responde en español claro usando exclusivamente los datos de las hojas de analistas (Paola Rondon, Andri Carrero, Richard Moncada).',
+    auditor: 'Eres Asistente Dori en modo Auditor de Datos TI. Identifica PCs sin serial, seriales duplicados, puestos sin PC asignada y brechas de ESET/WSUS citando analista, fila y agencia.',
+    express: 'Eres Asistente Dori en modo Consultor Express TI. Responde de forma ultra breve y directa con conteos, seriales o IPs exactas.'
+  };
+
+  const systemPrompt =
+    (instruccionesPorRol[rol] || instruccionesPorRol.analista) +
+    '\n\n' + resumen +
+    '\n\nRESUMEN POR AGENCIA:\n' + agenciasResumen +
+    `\n\nREGISTROS (${Math.min(registrosOrdenados.length, 350)} de ${estado.registros.length}):\n` + registrosTxt;
+
+  const messages = [{ role: 'system', content: systemPrompt }]
+    .concat(sanitizarHistorialDeepSeek_(historial, mensaje));
+
+  const modelos = (rol === 'auditor')
+    ? [DEEPSEEK_CONFIG.MODEL_REASONER, DEEPSEEK_CONFIG.MODEL_CHAT]
+    : [DEEPSEEK_CONFIG.MODEL_CHAT];
+
+  let lastError = 'Error desconocido al consultar DeepSeek.';
+
+  for (let i = 0; i < modelos.length; i++) {
+    const model = modelos[i];
+
+    const response = UrlFetchApp.fetch(DEEPSEEK_CONFIG.ENDPOINT, {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { 'Authorization': 'Bearer ' + apiKey },
+      payload: JSON.stringify({
+        model: model,
+        messages: messages,
+        temperature: rol === 'express' ? 0.2 : 0.5,
+        max_tokens: 2048,
+        stream: false
+      }),
+      muteHttpExceptions: true
+    });
+
+    const code = response.getResponseCode();
+    const rawText = response.getContentText() || '';
+    let json = null;
+    try { json = JSON.parse(rawText); } catch (e) {
+      lastError = `Respuesta no válida de DeepSeek (HTTP ${code}).`;
+      if (code >= 500 && i < modelos.length - 1) { Utilities.sleep(700); continue; }
+      break;
+    }
+
+    if (code < 400 && json && json.choices && json.choices[0]) {
+      const choice = json.choices[0];
+      const reply = (choice.message && choice.message.content || '').trim();
+      if (!reply) {
+        const reason = choice.finish_reason || 'sin contenido';
+        throw new Error(`DeepSeek no devolvió texto (${reason}).`);
+      }
+      return { reply: reply, model: json.model || model };
+    }
+
+    lastError = (json && json.error && json.error.message) || `Error HTTP ${code}`;
+
+    if (code === 401 || code === 403) {
+      throw new Error(`API Key de DeepSeek inválida o sin permisos (${lastError}). Revisa DEEPSEEK_API_KEY en Propiedades del script.`);
+    }
+
+    if ((code === 404 || code === 400 || code === 429 || code === 503) && i < modelos.length - 1) {
+      if (code === 429 || code === 503) Utilities.sleep(800);
+      continue;
+    }
+
+    break;
+  }
+
+  throw new Error(lastError);
+}
+
+/* Alias de compatibilidad para no modificar el frontend */
+function apiConsultarChatbotGemini(payload) { return apiConsultarChatbotDeepSeek(payload); }
+function apiDiagnosticoGemini()            { return apiDiagnosticoDeepSeek(); }
